@@ -702,7 +702,8 @@ describe("RidesService — getDriverCurrentRide", () => {
     });
 
     it("throws NotFoundException if driver profile is missing", async () => {
-        const prisma = buildPrismaStub({ driver: null });
+        const prisma = buildPrismaStub();
+        (prisma.driver.findUnique as jest.Mock).mockResolvedValue(null);
 
         const service = await buildService(prisma);
         await expect(service.getDriverCurrentRide("unknown-user")).rejects.toThrow(NotFoundException);
@@ -1133,7 +1134,7 @@ describe("RidesService — getReceipt (Batch 6)", () => {
             }).mockResolvedValueOnce(null);
 
             const service = await buildService(prisma);
-            const found = await service.getReview("rider-user-uuid", "ride-1");
+            const found = (await service.getReview("rider-user-uuid", "ride-1")) as { rating: number } | null;
             expect(found?.rating).toBe(5);
 
             const missing = await service.getReview("rider-user-uuid", "ride-2");

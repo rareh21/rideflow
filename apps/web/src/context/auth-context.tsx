@@ -87,10 +87,47 @@ export function AuthProvider({
     }, []);
 
     useEffect(() => {
-        refreshUser().finally(() => {
-            setLoading(false);
-        });
-    }, [refreshUser]);
+        let active = true;
+        const token = sessionStorage.getItem("accessToken");
+        const refreshToken = sessionStorage.getItem("refreshToken");
+
+        if (!token && !refreshToken) {
+            Promise.resolve().then(() => {
+                if (!active) return;
+                setUser(null);
+                setLoading(false);
+            });
+            return () => {
+                active = false;
+            };
+        }
+
+        getCurrentUser()
+            .then((currentUser) => {
+                if (!active) return;
+                if (currentUser.accessToken) {
+                    sessionStorage.setItem("accessToken", currentUser.accessToken);
+                }
+                setUser({
+                    userId: currentUser.user.userId,
+                    role: currentUser.user.role,
+                });
+            })
+            .catch(() => {
+                if (!active) return;
+                sessionStorage.removeItem("accessToken");
+                sessionStorage.removeItem("refreshToken");
+                setUser(null);
+            })
+            .finally(() => {
+                if (!active) return;
+                setLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, []);
 
     const login = useCallback(
         async (

@@ -27,8 +27,7 @@ import {
 import { subscribeToRideUpdates, subscribeToRefundUpdates, subscribeToRideCancelled } from "@/lib/ride-realtime";
 
 import { Button } from "@/components/ui/button";
-import { RouteMap } from "@/components/route-map";
-import { DriverLiveMap } from "@/components/driver-live-map";
+import { RouteMap, DriverLiveMap } from "@/components/maps-dynamic";
 import { DriverTrackingCard } from "@/components/driver-tracking-card";
 import { useDriverTracking } from "@/hooks/use-driver-tracking";
 import { RideReceipt } from "@/components/ride-receipt";

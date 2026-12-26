@@ -82,7 +82,7 @@ describe("StripeWebhookController", () => {
         process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_123";
 
         try {
-            mockStripeProvider.constructEvent!.mockReturnValue({
+            (mockStripeProvider.constructEvent as jest.Mock).mockReturnValue({
                 type: "payment_intent.succeeded",
                 data: { object: { id: "pi_signed_123" } },
             } as any);

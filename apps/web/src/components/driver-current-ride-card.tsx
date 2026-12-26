@@ -21,7 +21,7 @@ import { useDriverLocation } from "@/hooks/use-driver-location";
 
 import { cancelRide, getUserRatingSummary, updateRideStatus, type CancellationReason, type Ride, type RideReceiptData, type RideStatus, type UserRatingSummary } from "@/lib/rides";
 import { determineVehicleType } from "@/lib/vehicles";
-import { RouteMap } from "@/components/route-map";
+import { RouteMap } from "@/components/maps-dynamic";
 import { RideReceipt } from "@/components/ride-receipt";
 import { RideReviewSection } from "@/components/ride-review-section";
 import { CancellationDialog } from "@/components/rides/cancellation-dialog";

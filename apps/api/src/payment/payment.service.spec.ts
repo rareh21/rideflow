@@ -74,6 +74,7 @@ function buildPrismaStub() {
             }),
             update: jest.fn().mockImplementation(({ where, data }: { where: { id?: string; rideId?: string }; data: any }) => {
                 const key = where.rideId || where.id;
+                if (!key) return Promise.resolve(null);
                 const record = paymentStore[key];
                 if (!record) return Promise.resolve(null);
                 Object.assign(record, data, { updatedAt: new Date() });
@@ -315,8 +316,9 @@ describe("PaymentService", () => {
     describe("listPaymentsForAdmin", () => {
         it("returns paginated payments and matching fare/tip aggregates", async () => {
             const now = new Date("2026-12-27T00:00:00.000Z");
-            prisma.payment.count = jest.fn().mockResolvedValue(1);
-            prisma.payment.findMany = jest.fn().mockResolvedValue([
+            const paymentMock = prisma.payment as Record<string, jest.Mock>;
+            paymentMock.count = jest.fn().mockResolvedValue(1);
+            paymentMock.findMany = jest.fn().mockResolvedValue([
                 {
                     id: "pay-1",
                     rideId: RIDE_ID,
@@ -335,7 +337,7 @@ describe("PaymentService", () => {
                     refund: null,
                 },
             ]);
-            prisma.payment.aggregate = jest.fn().mockResolvedValue({
+            (prisma.payment as Record<string, jest.Mock>).aggregate = jest.fn().mockResolvedValue({
                 _sum: { amount: "250.00", tipAmount: "40.00" },
             });
 

@@ -19,7 +19,7 @@ import { useBooking } from "@/context/booking-context";
 import { createRide, createRideQuote } from "@/lib/rides";
 import type { PaymentMethod, RideQuote, RideType } from "@/lib/rides";
 import { getUserPreferences } from "@/lib/users";
-import { RouteMap } from "@/components/route-map";
+import { RouteMap } from "@/components/maps-dynamic";
 
 type RideTypeConfig = {
     type: RideType;

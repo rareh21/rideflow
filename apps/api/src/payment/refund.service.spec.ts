@@ -407,7 +407,7 @@ describe("RefundService", () => {
             mockPrisma.refund.update.mockResolvedValue({});
 
             // Provider reports payment actually succeeded!
-            mockPaymentProvider.getPaymentStatus!.mockResolvedValue({
+            (mockPaymentProvider.getPaymentStatus as jest.Mock).mockResolvedValue({
                 provider: "mock",
                 providerPaymentId: "mock_pay_in_flight",
                 status: PaymentStatus.SUCCEEDED,
@@ -467,7 +467,7 @@ describe("RefundService", () => {
             mockPrisma.refund.update.mockResolvedValue({});
 
             // Provider reconciliation: payment was actually declined/failed
-            mockPaymentProvider.getPaymentStatus!.mockResolvedValue({
+            (mockPaymentProvider.getPaymentStatus as jest.Mock).mockResolvedValue({
                 provider: "mock",
                 providerPaymentId: "mock_pay_declined",
                 status: PaymentStatus.FAILED,
