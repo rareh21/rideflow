@@ -4,6 +4,7 @@ import {
     Get,
     Param,
     Post,
+    Query,
     UseGuards,
 } from "@nestjs/common";
 import { UserRole } from "@prisma/client";
@@ -12,6 +13,8 @@ import { PaymentService } from "./payment.service";
 import { RefundService } from "./refund.service";
 import { ProcessPaymentDto } from "./dto/process-payment.dto";
 import { AddTipDto } from "./dto/add-tip.dto";
+import { AdminPaymentsQueryDto } from "./dto/admin-payments-query.dto";
+import { AdminRefundsQueryDto } from "./dto/admin-refunds-query.dto";
 
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
@@ -26,6 +29,24 @@ export class PaymentController {
         private readonly paymentService: PaymentService,
         private readonly refundService: RefundService,
     ) { }
+
+    @Get()
+    @Roles(UserRole.ADMIN)
+    listPaymentsForAdmin(@Query() query: AdminPaymentsQueryDto) {
+        return this.paymentService.listPaymentsForAdmin(query);
+    }
+
+    @Get("refunds")
+    @Roles(UserRole.ADMIN)
+    listRefundsForAdmin(@Query() query: AdminRefundsQueryDto) {
+        return this.refundService.listRefundsForAdmin(query);
+    }
+
+    @Post("refunds/:refundId/retry")
+    @Roles(UserRole.ADMIN)
+    retryRefundForAdmin(@Param("refundId") refundId: string) {
+        return this.refundService.retryRefundJobForAdmin(refundId);
+    }
 
     @Post("ride/:rideId")
     @Roles(UserRole.RIDER)

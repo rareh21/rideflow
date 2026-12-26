@@ -1,4 +1,5 @@
 import {
+    BadRequestException,
     ForbiddenException,
     Inject,
     Injectable,
@@ -20,6 +21,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { RidesGateway } from "../rides/rides.gateway";
 import { PAYMENT_PROVIDER } from "./payment.constants";
 import type { PaymentProvider } from "./providers/payment-provider.interface";
+import { AdminRefundsQueryDto } from "./dto/admin-refunds-query.dto";
 
 export type SanitizedRefund = {
     id: string;
@@ -583,6 +585,163 @@ export class RefundService implements OnModuleInit, OnModuleDestroy {
                     reject(err);
                 });
         });
+    }
+
+    async listRefundsForAdmin(query: AdminRefundsQueryDto) {
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 10;
+        const skip = (page - 1) * limit;
+        const search = query.search?.trim();
+
+        const where: Prisma.RefundWhereInput = {
+            ...(query.status ? { status: query.status } : {}),
+            ...(search
+                ? {
+                    OR: [
+                        { id: { contains: search, mode: "insensitive" } },
+                        { rideId: { contains: search, mode: "insensitive" } },
+                        { reason: { contains: search, mode: "insensitive" } },
+                        { user: { name: { contains: search, mode: "insensitive" } } },
+                        { user: { email: { contains: search, mode: "insensitive" } } },
+                    ],
+                }
+                : {}),
+        };
+
+        const [total, items] = await Promise.all([
+            this.prisma.refund.count({ where }),
+            this.prisma.refund.findMany({
+                where,
+                skip,
+                take: limit,
+                orderBy: [
+                    { createdAt: "desc" },
+                    { id: "desc" },
+                ],
+                include: {
+                    user: {
+                        select: {
+                            id: true,
+                            name: true,
+                            email: true,
+                        },
+                    },
+                    ride: {
+                        select: {
+                            id: true,
+                            status: true,
+                            rideType: true,
+                        },
+                    },
+                    payment: {
+                        select: {
+                            id: true,
+                            method: true,
+                            status: true,
+                            amount: true,
+                        },
+                    },
+                    job: {
+                        select: {
+                            id: true,
+                            status: true,
+                            attempts: true,
+                            maxAttempts: true,
+                            lastError: true,
+                            nextRetryAt: true,
+                        },
+                    },
+                },
+            }),
+        ]);
+
+        const totalPages = Math.ceil(total / limit) || 1;
+
+        return {
+            items: items.map((refund) => ({
+                ...this.sanitizeRefund(refund),
+                user: refund.user,
+                ride: refund.ride,
+                payment: {
+                    ...refund.payment,
+                    amount: Number(refund.payment.amount),
+                },
+                job: refund.job,
+            })),
+            meta: {
+                total,
+                page,
+                limit,
+                totalPages,
+                hasPreviousPage: page > 1,
+                hasNextPage: page < totalPages,
+            },
+        };
+    }
+
+    async retryRefundJobForAdmin(refundId: string) {
+        const refund = await this.prisma.refund.findUnique({
+            where: { id: refundId },
+            include: { job: true },
+        });
+
+        if (!refund) {
+            throw new NotFoundException("Refund not found");
+        }
+
+        if (refund.status === RefundStatus.SUCCEEDED) {
+            throw new BadRequestException(
+                "Refund has already succeeded and cannot be retried",
+            );
+        }
+
+        const now = new Date();
+
+        const result = await this.prisma.$transaction(async (tx) => {
+            const updatedRefund = await tx.refund.update({
+                where: { id: refund.id },
+                data: {
+                    status: RefundStatus.PENDING,
+                    failureReason: null,
+                },
+            });
+
+            let jobId: string;
+            if (refund.job) {
+                const updatedJob = await tx.refundJob.update({
+                    where: { id: refund.job.id },
+                    data: {
+                        status: RefundJobStatus.PENDING,
+                        attempts: 0,
+                        lastError: null,
+                        lockedAt: null,
+                        lockedBy: null,
+                        nextRetryAt: now,
+                    },
+                });
+                jobId = updatedJob.id;
+            } else {
+                const createdJob = await tx.refundJob.create({
+                    data: {
+                        refundId: refund.id,
+                        idempotencyKey: `refund_retry_${refund.id}_${now.getTime()}`,
+                        status: RefundJobStatus.PENDING,
+                        nextRetryAt: now,
+                    },
+                });
+                jobId = createdJob.id;
+            }
+
+            return { updatedRefund, jobId };
+        });
+
+        void this.processRefundJob(result.jobId);
+
+        return {
+            refund: this.sanitizeRefund(result.updatedRefund),
+            jobId: result.jobId,
+            queued: true,
+        };
     }
 
     private sanitizeRefund(refund: {

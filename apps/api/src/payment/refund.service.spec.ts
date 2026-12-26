@@ -1,5 +1,5 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import {
     PaymentMethod,
     PaymentStatus,
@@ -580,6 +580,7 @@ describe("RefundService", () => {
                 driver: { userId: DRIVER_USER_ID },
             });
 
+            mockPrisma.$transaction = jest.fn((cb: any) => cb(mockPrisma));
             mockPrisma.refund.findUnique.mockResolvedValue({
                 id: REFUND_ID,
                 rideId: RIDE_ID,
@@ -605,6 +606,7 @@ describe("RefundService", () => {
                 driver: { userId: DRIVER_USER_ID },
             });
 
+            mockPrisma.$transaction = jest.fn((cb: any) => cb(mockPrisma));
             mockPrisma.refund.findUnique.mockResolvedValue({
                 id: REFUND_ID,
                 rideId: RIDE_ID,
@@ -640,6 +642,116 @@ describe("RefundService", () => {
             await expect(
                 service.getRefundForRide("non-existent-ride", RIDER_ID, UserRole.RIDER),
             ).rejects.toThrow(NotFoundException);
+        });
+    });
+
+    describe("Admin Refunds Operations", () => {
+        it("lists paginated refunds with user, ride, payment, and job metadata", async () => {
+            const now = new Date("2026-12-27T00:00:00.000Z");
+            mockPrisma.refund.count = jest.fn().mockResolvedValue(1);
+            mockPrisma.refund.findMany = jest.fn().mockResolvedValue([
+                {
+                    id: REFUND_ID,
+                    rideId: RIDE_ID,
+                    paymentId: PAYMENT_ID,
+                    userId: RIDER_ID,
+                    amount: "250.00",
+                    currency: "INR",
+                    status: RefundStatus.FAILED,
+                    reason: "Cancelled by driver",
+                    failureReason: "Gateway timeout",
+                    createdAt: now,
+                    updatedAt: now,
+                    completedAt: null,
+                    user: { id: RIDER_ID, name: "Alice", email: "alice@example.com" },
+                    ride: { id: RIDE_ID, status: "CANCELLED", rideType: "GO" },
+                    payment: { id: PAYMENT_ID, method: PaymentMethod.UPI, status: PaymentStatus.SUCCEEDED, amount: "250.00" },
+                    job: { id: JOB_ID, status: RefundJobStatus.FAILED, attempts: 5, maxAttempts: 5, lastError: "Timeout", nextRetryAt: now },
+                },
+            ]);
+
+            const result = await service.listRefundsForAdmin({ page: 1, limit: 10, status: RefundStatus.FAILED });
+
+            expect(result.items).toHaveLength(1);
+            expect(result.items[0].amount).toBe(250);
+            expect(result.items[0].payment.amount).toBe(250);
+            expect(result.meta.total).toBe(1);
+        });
+
+        it("retries a failed refund and resets its durable RefundJob", async () => {
+            const now = new Date();
+            mockPrisma.$transaction = jest.fn((cb: any) => cb(mockPrisma));
+            mockPrisma.refund.findUnique.mockResolvedValue({
+                id: REFUND_ID,
+                rideId: RIDE_ID,
+                paymentId: PAYMENT_ID,
+                userId: RIDER_ID,
+                amount: "250.00",
+                currency: "INR",
+                status: RefundStatus.FAILED,
+                reason: "Cancelled by driver",
+                failureReason: "Timeout",
+                createdAt: now,
+                updatedAt: now,
+                completedAt: null,
+                job: { id: JOB_ID },
+            });
+            mockPrisma.refund.update.mockResolvedValue({
+                id: REFUND_ID,
+                rideId: RIDE_ID,
+                paymentId: PAYMENT_ID,
+                userId: RIDER_ID,
+                amount: "250.00",
+                currency: "INR",
+                status: RefundStatus.PENDING,
+                reason: "Cancelled by driver",
+                failureReason: null,
+                createdAt: now,
+                updatedAt: now,
+                completedAt: null,
+            });
+            mockPrisma.refundJob.update.mockResolvedValue({ id: JOB_ID });
+            const processSpy = jest.spyOn(service, "processRefundJob").mockResolvedValue(undefined);
+
+            const result = await service.retryRefundJobForAdmin(REFUND_ID);
+
+            expect(result.queued).toBe(true);
+            expect(result.jobId).toBe(JOB_ID);
+            expect(result.refund.status).toBe(RefundStatus.PENDING);
+            expect(mockPrisma.refundJob.update).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    where: { id: JOB_ID },
+                    data: expect.objectContaining({
+                        status: RefundJobStatus.PENDING,
+                        attempts: 0,
+                        lastError: null,
+                        lockedAt: null,
+                        lockedBy: null,
+                    }),
+                }),
+            );
+            expect(processSpy).toHaveBeenCalledWith(JOB_ID);
+        });
+
+        it("rejects retrying an already SUCCEEDED refund", async () => {
+            mockPrisma.$transaction = jest.fn((cb: any) => cb(mockPrisma));
+            mockPrisma.refund.findUnique.mockResolvedValue({
+                id: REFUND_ID,
+                status: RefundStatus.SUCCEEDED,
+                job: null,
+            });
+
+            await expect(service.retryRefundJobForAdmin(REFUND_ID)).rejects.toThrow(
+                BadRequestException,
+            );
+        });
+
+        it("throws NotFoundException when retrying a missing refund", async () => {
+            mockPrisma.refund.findUnique.mockResolvedValue(null);
+
+            await expect(service.retryRefundJobForAdmin("missing")).rejects.toThrow(
+                NotFoundException,
+            );
         });
     });
 });

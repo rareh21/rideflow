@@ -311,4 +311,57 @@ describe("PaymentService", () => {
             ).rejects.toThrow(NotFoundException);
         });
     });
+
+    describe("listPaymentsForAdmin", () => {
+        it("returns paginated payments and matching fare/tip aggregates", async () => {
+            const now = new Date("2026-12-27T00:00:00.000Z");
+            prisma.payment.count = jest.fn().mockResolvedValue(1);
+            prisma.payment.findMany = jest.fn().mockResolvedValue([
+                {
+                    id: "pay-1",
+                    rideId: RIDE_ID,
+                    userId: RIDER_ID,
+                    amount: "250.00",
+                    tipAmount: "40.00",
+                    currency: "INR",
+                    method: PaymentMethod.UPI,
+                    status: PaymentStatus.SUCCEEDED,
+                    provider: "mock",
+                    failureReason: null,
+                    createdAt: now,
+                    updatedAt: now,
+                    user: { id: RIDER_ID, name: "Alice", email: "alice@example.com" },
+                    ride: { id: RIDE_ID, status: "COMPLETED", rideType: "GO", estimatedFare: "250.00" },
+                    refund: null,
+                },
+            ]);
+            prisma.payment.aggregate = jest.fn().mockResolvedValue({
+                _sum: { amount: "250.00", tipAmount: "40.00" },
+            });
+
+            const result = await service.listPaymentsForAdmin({
+                page: 1,
+                limit: 10,
+                status: PaymentStatus.SUCCEEDED,
+                method: PaymentMethod.UPI,
+            });
+
+            expect(result.items).toHaveLength(1);
+            expect(result.items[0].totalAmount).toBe(290);
+            expect(result.summary).toEqual({
+                totalPayments: 1,
+                totalFareAmount: 250,
+                totalTipAmount: 40,
+                totalVolume: 290,
+            });
+            expect(result.meta).toEqual({
+                total: 1,
+                page: 1,
+                limit: 10,
+                totalPages: 1,
+                hasPreviousPage: false,
+                hasNextPage: false,
+            });
+        });
+    });
 });

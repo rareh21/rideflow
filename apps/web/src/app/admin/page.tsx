@@ -6,6 +6,7 @@ import {
     Car,
     ChevronRight,
     Clock3,
+    CreditCard,
     FileCheck2,
     ShieldCheck,
     UserCheck,
@@ -139,6 +140,13 @@ export default function AdminDashboardPage() {
                             title="Users & Drivers Directory"
                             description="Browse riders, approved drivers, vehicles, driver statuses, and account roles across RideFlow."
                             href="/admin/users"
+                        />
+
+                        <ActionCard
+                            icon={<CreditCard size={22} />}
+                            title="Payments & Refunds"
+                            description="Review platform fare/tip volume, inspect payment states, and retry failed refund jobs."
+                            href="/admin/payments"
                         />
 
                         <ActionCard

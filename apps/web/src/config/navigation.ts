@@ -156,6 +156,13 @@ export const ADMIN_NAVIGATION: NavigationItem[] = [
             Permissions.ADMIN_USERS_VIEW,
     },
     {
+        label: "Payments",
+        href: "/admin/payments",
+        icon: CreditCard,
+        permission:
+            Permissions.ADMIN_DASHBOARD_VIEW,
+    },
+    {
         label: "Profile",
         href: "/profile",
         icon: UserRound,

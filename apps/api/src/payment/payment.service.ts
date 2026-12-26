@@ -15,6 +15,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import type { PaymentProvider } from "./providers/payment-provider.interface";
 import { PAYMENT_PROVIDER } from "./payment.constants";
 import { isValidPaymentTransition } from "./payment-status";
+import { AdminPaymentsQueryDto } from "./dto/admin-payments-query.dto";
 
 export type SanitizedPayment = {
     id: string;
@@ -505,6 +506,109 @@ export class PaymentService {
         }
 
         return sanitized;
+    }
+
+    async listPaymentsForAdmin(query: AdminPaymentsQueryDto) {
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 10;
+        const skip = (page - 1) * limit;
+        const search = query.search?.trim();
+
+        const where: Prisma.PaymentWhereInput = {
+            ...(query.status ? { status: query.status } : {}),
+            ...(query.method ? { method: query.method } : {}),
+            ...(search
+                ? {
+                    OR: [
+                        { id: { contains: search, mode: "insensitive" } },
+                        { rideId: { contains: search, mode: "insensitive" } },
+                        { user: { name: { contains: search, mode: "insensitive" } } },
+                        { user: { email: { contains: search, mode: "insensitive" } } },
+                    ],
+                }
+                : {}),
+        };
+
+        const [total, items, aggregates] = await Promise.all([
+            this.prisma.payment.count({ where }),
+            this.prisma.payment.findMany({
+                where,
+                skip,
+                take: limit,
+                orderBy: [
+                    { createdAt: "desc" },
+                    { id: "desc" },
+                ],
+                include: {
+                    user: {
+                        select: {
+                            id: true,
+                            name: true,
+                            email: true,
+                        },
+                    },
+                    ride: {
+                        select: {
+                            id: true,
+                            status: true,
+                            rideType: true,
+                            estimatedFare: true,
+                        },
+                    },
+                    refund: {
+                        select: {
+                            id: true,
+                            amount: true,
+                            currency: true,
+                            status: true,
+                            reason: true,
+                        },
+                    },
+                },
+            }),
+            this.prisma.payment.aggregate({
+                where,
+                _sum: {
+                    amount: true,
+                    tipAmount: true,
+                },
+            }),
+        ]);
+
+        const totalPages = Math.ceil(total / limit) || 1;
+        const totalFareAmount = Number(aggregates._sum.amount ?? 0);
+        const totalTipAmount = Number(aggregates._sum.tipAmount ?? 0);
+
+        return {
+            items: items.map((payment) => ({
+                ...this.sanitizePayment(payment),
+                user: payment.user,
+                ride: {
+                    ...payment.ride,
+                    estimatedFare: Number(payment.ride.estimatedFare),
+                },
+                refund: payment.refund
+                    ? {
+                        ...payment.refund,
+                        amount: Number(payment.refund.amount),
+                    }
+                    : null,
+            })),
+            summary: {
+                totalPayments: total,
+                totalFareAmount: Number(totalFareAmount.toFixed(2)),
+                totalTipAmount: Number(totalTipAmount.toFixed(2)),
+                totalVolume: Number((totalFareAmount + totalTipAmount).toFixed(2)),
+            },
+            meta: {
+                total,
+                page,
+                limit,
+                totalPages,
+                hasPreviousPage: page > 1,
+                hasNextPage: page < totalPages,
+            },
+        };
     }
 
     private sanitizePayment(payment: {

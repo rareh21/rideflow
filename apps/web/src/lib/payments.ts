@@ -123,6 +123,126 @@ export async function addRideTip(rideId: string, amount: number): Promise<Paymen
         body: JSON.stringify({ amount }),
     });
 }
+export type AdminPayment = Payment & {
+    user: {
+        id: string;
+        name: string;
+        email: string;
+    };
+    ride: {
+        id: string;
+        status: string;
+        rideType: string;
+        estimatedFare: number;
+    };
+    refund?: {
+        id: string;
+        amount: number;
+        currency: string;
+        status: RefundStatus;
+        reason?: string | null;
+    } | null;
+};
+
+export type AdminPaymentsResponse = {
+    items: AdminPayment[];
+    summary: {
+        totalPayments: number;
+        totalFareAmount: number;
+        totalTipAmount: number;
+        totalVolume: number;
+    };
+    meta: {
+        total: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+        hasPreviousPage: boolean;
+        hasNextPage: boolean;
+    };
+};
+
+export type AdminRefund = Refund & {
+    user: {
+        id: string;
+        name: string;
+        email: string;
+    };
+    ride: {
+        id: string;
+        status: string;
+        rideType: string;
+    };
+    payment: {
+        id: string;
+        method: PaymentMethod;
+        status: PaymentStatus;
+        amount: number;
+    };
+    job?: {
+        id: string;
+        status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
+        attempts: number;
+        maxAttempts: number;
+        lastError?: string | null;
+        nextRetryAt: string;
+    } | null;
+};
+
+export type AdminRefundsResponse = {
+    items: AdminRefund[];
+    meta: {
+        total: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+        hasPreviousPage: boolean;
+        hasNextPage: boolean;
+    };
+};
+
+export async function getAdminPayments(params: {
+    page?: number;
+    limit?: number;
+    status?: PaymentStatus;
+    method?: PaymentMethod;
+    search?: string;
+} = {}): Promise<AdminPaymentsResponse> {
+    const query = new URLSearchParams();
+    if (params.page) query.set("page", String(params.page));
+    if (params.limit) query.set("limit", String(params.limit));
+    if (params.status) query.set("status", params.status);
+    if (params.method) query.set("method", params.method);
+    if (params.search?.trim()) query.set("search", params.search.trim());
+    const qs = query.toString();
+    return api<AdminPaymentsResponse>(`/payments${qs ? `?${qs}` : ""}`);
+}
+
+export async function getAdminRefunds(params: {
+    page?: number;
+    limit?: number;
+    status?: RefundStatus;
+    search?: string;
+} = {}): Promise<AdminRefundsResponse> {
+    const query = new URLSearchParams();
+    if (params.page) query.set("page", String(params.page));
+    if (params.limit) query.set("limit", String(params.limit));
+    if (params.status) query.set("status", params.status);
+    if (params.search?.trim()) query.set("search", params.search.trim());
+    const qs = query.toString();
+    return api<AdminRefundsResponse>(`/payments/refunds${qs ? `?${qs}` : ""}`);
+}
+
+export async function retryAdminRefund(refundId: string): Promise<{
+    refund: Refund;
+    jobId: string;
+    queued: boolean;
+}> {
+    return api(`/payments/refunds/${refundId}/retry`, {
+        method: "POST",
+    });
+}
+
 /**
  * Creates or retrieves a Stripe PaymentIntent for a ride.
  * Returns clientSecret for confirming via Stripe Elements or Apple Pay.
