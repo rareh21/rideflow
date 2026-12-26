@@ -3,43 +3,58 @@ import * as bcrypt from "bcrypt";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 const adapter = new PrismaPg({
-  connectionString: process.env.DATABASE_URL!,
+    connectionString: process.env.DATABASE_URL!,
 });
 
 const prisma = new PrismaClient({ adapter });
 
-async function main() {
-    await prisma.location.createMany({
-        data: [
-            {
-                label: "Current Location · Hyderabad",
-                latitude: 17.4483,
-                longitude: 78.3915,
-            },
-            {
-                label: "Madhapur",
-                latitude: 17.4484,
-                longitude: 78.3910,
-            },
-            {
-                label: "Jubilee Hills",
-                latitude: 17.4326,
-                longitude: 78.4071,
-            },
-            {
-                label: "Hitech City",
-                latitude: 17.4435,
-                longitude: 78.3772,
-            },
-        ],
+const SEED_LOCATIONS = [
+    {
+        label: "Current Location · Hyderabad",
+        latitude: 17.4483,
+        longitude: 78.3915,
+    },
+    {
+        label: "Madhapur",
+        latitude: 17.4484,
+        longitude: 78.3910,
+    },
+    {
+        label: "Jubilee Hills",
+        latitude: 17.4326,
+        longitude: 78.4071,
+    },
+    {
+        label: "Hitech City",
+        latitude: 17.4435,
+        longitude: 78.3772,
+    },
+];
+
+async function seedLocations() {
+    const existing = await prisma.location.findMany({
+        where: {
+            label: { in: SEED_LOCATIONS.map((loc) => loc.label) },
+        },
+        select: { label: true },
     });
+    const existingLabels = new Set(existing.map((loc) => loc.label));
 
-    const email =
-        process.env.ADMIN_EMAIL ??
-        "admin@rideflow.dev";
+    const missing = SEED_LOCATIONS.filter((loc) => !existingLabels.has(loc.label));
+    if (missing.length > 0) {
+        await prisma.location.createMany({ data: missing });
+        console.log(`Seeded ${missing.length} location(s).`);
+    } else {
+        console.log("Seed locations already exist.");
+    }
+}
 
-    const password =
-        process.env.ADMIN_PASSWORD;
+async function seedAdmin() {
+    const email = (process.env.ADMIN_EMAIL ?? "admin@rideflow.in")
+        .trim()
+        .toLowerCase();
+
+    const password = process.env.ADMIN_PASSWORD;
 
     if (!password) {
         throw new Error(
@@ -47,12 +62,14 @@ async function main() {
         );
     }
 
-    const existingAdmin =
-        await prisma.user.findUnique({
-            where: {
-                email,
+    const existingAdmin = await prisma.user.findFirst({
+        where: {
+            email: {
+                equals: email,
+                mode: "insensitive",
             },
-        });
+        },
+    });
 
     if (existingAdmin) {
         if (existingAdmin.role !== UserRole.ADMIN) {
@@ -61,15 +78,11 @@ async function main() {
             );
         }
 
-        console.log(
-            `Admin already exists: ${email}`,
-        );
-
+        console.log(`Admin already exists: ${existingAdmin.email}`);
         return;
     }
 
-    const passwordHash =
-        await bcrypt.hash(password, 12);
+    const passwordHash = await bcrypt.hash(password, 12);
 
     const admin = await prisma.user.create({
         data: {
@@ -80,9 +93,12 @@ async function main() {
         },
     });
 
-    console.log(
-        `Admin created: ${admin.email}`,
-    );
+    console.log(`Admin created: ${admin.email}`);
+}
+
+async function main() {
+    await seedLocations();
+    await seedAdmin();
 }
 
 main()
