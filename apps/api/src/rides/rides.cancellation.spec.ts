@@ -379,6 +379,94 @@ describe("RidesService — Cancellation & Refunds (Batch 11)", () => {
         });
     });
 
+    describe("Admin Ride Visibility & Intervention", () => {
+        it("allows admin to inspect any ride with pickupOtp masked", async () => {
+            currentRide = { ...buildRide(RideStatus.DRIVER_ASSIGNED), pickupOtp: "9876" };
+
+            const result = await service.findById(RIDE_ID, "admin-1", UserRole.ADMIN);
+
+            expect(result.id).toBe(RIDE_ID);
+            expect(result.pickupOtp).toBeNull();
+        });
+
+        it("allows admin to cancel a SEARCHING_DRIVER ride and removes ride request", async () => {
+            currentRide = buildRide(RideStatus.SEARCHING_DRIVER);
+
+            const result = await service.cancelRide(
+                RIDE_ID,
+                "admin-1",
+                { reason: CancellationReason.OTHER, note: "Duplicate test ride" },
+                UserRole.ADMIN,
+            );
+
+            expect(result.status).toBe(RideStatus.CANCELLED);
+            expect(result.cancelledById).toBe("admin-1");
+            expect(result.cancellationNote).toBe("Duplicate test ride");
+            expect(mockGateway.emitRideRequestRemoved).toHaveBeenCalledWith(RIDE_ID);
+            expect(mockRefundService.createRefundForRide).toHaveBeenCalledWith(
+                mockPrisma,
+                RIDE_ID,
+                RIDER_ID,
+                CancellationReason.OTHER,
+            );
+            expect(mockRefundService.processRefundJob).toHaveBeenCalledWith("ref-job-1");
+        });
+
+        it("allows admin to cancel an IN_PROGRESS ride and releases the driver", async () => {
+            currentRide = { ...buildRide(RideStatus.IN_PROGRESS), pickupOtp: "1234" };
+
+            const result = await service.cancelRide(
+                RIDE_ID,
+                "admin-1",
+                { reason: CancellationReason.DRIVER_UNAVAILABLE, note: "Emergency override" },
+                UserRole.ADMIN,
+            );
+
+            expect(result.status).toBe(RideStatus.CANCELLED);
+            expect(currentRide.pickupOtp).toBeNull();
+            expect(mockPrisma.driver.updateMany).toHaveBeenCalledWith({
+                where: { id: DRIVER_ID, status: "BUSY" },
+                data: { status: "AVAILABLE" },
+            });
+            expect(mockGateway.emitRideCancelled).toHaveBeenCalledWith(
+                RIDER_ID,
+                DRIVER_USER_ID,
+                expect.objectContaining({
+                    cancelledById: "admin-1",
+                    refund: expect.objectContaining({ id: "ref-1" }),
+                }),
+            );
+        });
+
+        it("rejects admin cancellation when ride is already COMPLETED or CANCELLED", async () => {
+            for (const status of [RideStatus.COMPLETED, RideStatus.CANCELLED]) {
+                currentRide = buildRide(status);
+                await expect(
+                    service.cancelRide(RIDE_ID, "admin-1", undefined, UserRole.ADMIN),
+                ).rejects.toThrow(BadRequestException);
+            }
+        });
+
+        it("returns paginated rides list for admin", async () => {
+            mockPrisma.ride.count = jest.fn().mockResolvedValue(1);
+            mockPrisma.ride.findMany = jest.fn().mockResolvedValue([buildRide(RideStatus.DRIVER_ASSIGNED)]);
+
+            const result = await service.getAllRidesForAdmin({ page: 1, limit: 10 });
+
+            expect(result.items).toHaveLength(1);
+            expect(result.items[0].estimatedFare).toBe(250);
+            expect(result.items[0].pickupOtp).toBeNull();
+            expect(result.meta).toEqual({
+                total: 1,
+                page: 1,
+                limit: 10,
+                totalPages: 1,
+                hasPreviousPage: false,
+                hasNextPage: false,
+            });
+        });
+    });
+
     describe("Refund Read Endpoint Delegation", () => {
         it("delegates to RefundService for getRefund query", async () => {
             const refund = await service.getRefund(RIDE_ID, RIDER_ID, UserRole.RIDER);

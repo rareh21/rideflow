@@ -316,6 +316,7 @@ export class RidesService {
     async findById(
         rideId: string,
         userId: string,
+        role: UserRole = UserRole.RIDER,
     ) {
         const ride =
             await this.prisma.ride.findUnique({
@@ -361,6 +362,7 @@ export class RidesService {
                     },
                     payment: true,
                     refund: true,
+                    ...(role === UserRole.ADMIN ? { reviews: true } : {}),
                 },
             });
 
@@ -370,16 +372,11 @@ export class RidesService {
             );
         }
 
-        const isRider =
-            ride.riderId === userId;
+        const isAdmin = role === UserRole.ADMIN;
+        const isRider = ride.riderId === userId;
+        const isAssignedDriver = ride.driver?.userId === userId;
 
-        const isAssignedDriver =
-            ride.driver?.userId === userId;
-
-        if (
-            !isRider &&
-            !isAssignedDriver
-        ) {
+        if (!isAdmin && !isRider && !isAssignedDriver) {
             throw new ForbiddenException(
                 "You do not have access to this ride",
             );
@@ -398,8 +395,9 @@ export class RidesService {
     async getReceipt(
         rideId: string,
         userId: string,
+        role: UserRole = UserRole.RIDER,
     ) {
-        const ride = await this.findById(rideId, userId);
+        const ride = await this.findById(rideId, userId, role);
 
         return {
             rideId: ride.id,
@@ -413,6 +411,110 @@ export class RidesService {
             currency: "INR" as const,
             paymentMethod: ride.paymentMethod ?? "UPI",
             completedAt: ride.completedAt ?? (ride.status === RideStatus.COMPLETED ? ride.updatedAt : null),
+        };
+    }
+
+    async getAllRidesForAdmin(
+        query: RideHistoryQueryDto,
+    ) {
+        const { where, page, limit, skip } = this.buildRideHistoryFilter(
+            {},
+            query,
+        );
+
+        const [total, items] = await Promise.all([
+            this.prisma.ride.count({ where }),
+            this.prisma.ride.findMany({
+                where,
+                skip,
+                take: limit,
+                orderBy: [
+                    { createdAt: "desc" },
+                    { id: "desc" },
+                ],
+                include: {
+                    pickupLocation: true,
+                    destinationLocation: true,
+                    rider: {
+                        select: {
+                            id: true,
+                            name: true,
+                            email: true,
+                        },
+                    },
+                    driver: {
+                        select: {
+                            id: true,
+                            status: true,
+                            user: {
+                                select: {
+                                    id: true,
+                                    name: true,
+                                },
+                            },
+                            vehicle: {
+                                select: {
+                                    make: true,
+                                    model: true,
+                                    year: true,
+                                    plateNumber: true,
+                                },
+                            },
+                        },
+                    },
+                    payment: {
+                        select: {
+                            id: true,
+                            amount: true,
+                            tipAmount: true,
+                            currency: true,
+                            method: true,
+                            status: true,
+                        },
+                    },
+                    refund: {
+                        select: {
+                            id: true,
+                            amount: true,
+                            currency: true,
+                            status: true,
+                            reason: true,
+                        },
+                    },
+                },
+            }),
+        ]);
+
+        const totalPages = Math.ceil(total / limit) || 1;
+
+        return {
+            items: items.map((ride) => ({
+                ...ride,
+                pickupOtp: null,
+                estimatedFare: Number(ride.estimatedFare),
+                estimatedDistanceKm: Number(ride.estimatedDistanceKm),
+                payment: ride.payment
+                    ? {
+                        ...ride.payment,
+                        amount: Number(ride.payment.amount),
+                        tipAmount: Number(ride.payment.tipAmount),
+                    }
+                    : null,
+                refund: ride.refund
+                    ? {
+                        ...ride.refund,
+                        amount: Number(ride.refund.amount),
+                    }
+                    : null,
+            })),
+            meta: {
+                total,
+                page,
+                limit,
+                totalPages,
+                hasPreviousPage: page > 1,
+                hasNextPage: page < totalPages,
+            },
         };
     }
 
@@ -832,6 +934,10 @@ export class RidesService {
             return this.cancelRideAsDriver(rideId, userId, dto);
         }
 
+        if (role === UserRole.ADMIN) {
+            return this.cancelRideAsAdmin(rideId, userId, dto);
+        }
+
         const reason = dto?.reason ?? CancellationReason.CHANGE_OF_PLANS;
         const note = dto?.note ?? null;
         const now = new Date();
@@ -1103,6 +1209,164 @@ export class RidesService {
                 cancellationNote: result.ride.cancellationNote,
                 cancelledAt: result.ride.cancelledAt ?? now,
                 cancelledById: driverUserId,
+                refund: result.refund,
+            },
+        );
+
+        if (createdRefundJobId) {
+            void this.refundService.processRefundJob(createdRefundJobId);
+        }
+
+        return result.ride;
+    }
+
+    private async cancelRideAsAdmin(
+        rideId: string,
+        adminUserId: string,
+        dto?: CancelRideDto,
+    ) {
+        const cancellableStatuses: RideStatus[] = [
+            RideStatus.REQUESTED,
+            RideStatus.SEARCHING_DRIVER,
+            RideStatus.DRIVER_ASSIGNED,
+            RideStatus.DRIVER_ARRIVING,
+            RideStatus.DRIVER_ARRIVED,
+            RideStatus.IN_PROGRESS,
+        ];
+        const reason = dto?.reason ?? CancellationReason.OTHER;
+        const note = dto?.note?.trim() || "Cancelled by admin";
+        const now = new Date();
+
+        let createdRefundJobId: string | null = null;
+        let previousStatus: RideStatus | null = null;
+
+        const result = await this.prisma.$transaction(async (tx) => {
+            const existing = await tx.ride.findUnique({
+                where: { id: rideId },
+                include: {
+                    driver: {
+                        select: {
+                            id: true,
+                            userId: true,
+                        },
+                    },
+                },
+            });
+
+            if (!existing) {
+                throw new NotFoundException("Ride not found");
+            }
+
+            if (!cancellableStatuses.includes(existing.status)) {
+                throw new BadRequestException(
+                    `Admin cannot cancel a ride with status ${existing.status}`,
+                );
+            }
+
+            previousStatus = existing.status;
+
+            const updateResult = await tx.ride.updateMany({
+                where: {
+                    id: rideId,
+                    status: { in: cancellableStatuses },
+                },
+                data: {
+                    status: RideStatus.CANCELLED,
+                    cancellationReason: reason,
+                    cancellationNote: note,
+                    cancelledAt: now,
+                    cancelledById: adminUserId,
+                    pickupOtp: null,
+                },
+            });
+
+            if (updateResult.count === 0) {
+                throw new BadRequestException(
+                    "Ride status changed and can no longer be cancelled",
+                );
+            }
+
+            if (existing.driverId) {
+                await tx.driver.updateMany({
+                    where: {
+                        id: existing.driverId,
+                        status: "BUSY",
+                    },
+                    data: {
+                        status: "AVAILABLE",
+                    },
+                });
+            }
+
+            const refundResult = await this.refundService.createRefundForRide(
+                tx,
+                rideId,
+                existing.riderId,
+                reason,
+            );
+
+            if (refundResult?.jobId) {
+                createdRefundJobId = refundResult.jobId;
+            }
+
+            const fullRide = await tx.ride.findUnique({
+                where: { id: rideId },
+                include: {
+                    pickupLocation: true,
+                    destinationLocation: true,
+                    rider: {
+                        select: {
+                            id: true,
+                            name: true,
+                            email: true,
+                        },
+                    },
+                    driver: {
+                        select: {
+                            id: true,
+                            status: true,
+                            user: {
+                                select: {
+                                    id: true,
+                                    name: true,
+                                },
+                            },
+                            vehicle: {
+                                select: {
+                                    make: true,
+                                    model: true,
+                                    year: true,
+                                    plateNumber: true,
+                                },
+                            },
+                        },
+                    },
+                    payment: true,
+                    refund: true,
+                    reviews: true,
+                },
+            });
+
+            return {
+                ride: fullRide!,
+                refund: refundResult?.refund ?? null,
+            };
+        });
+
+        this.rideTimeoutService.cancelTimer(rideId);
+        if (previousStatus === RideStatus.SEARCHING_DRIVER) {
+            this.ridesGateway.emitRideRequestRemoved(rideId);
+        }
+        this.emitRideUpdated(result.ride);
+        this.ridesGateway.emitRideCancelled(
+            result.ride.riderId,
+            result.ride.driver?.user?.id ?? null,
+            {
+                rideId: result.ride.id,
+                cancellationReason: result.ride.cancellationReason,
+                cancellationNote: result.ride.cancellationNote,
+                cancelledAt: result.ride.cancelledAt ?? now,
+                cancelledById: adminUserId,
                 refund: result.refund,
             },
         );
@@ -1912,7 +2176,33 @@ export class RidesService {
         }
     }
 
-    async getReview(userId: string, rideId: string) {
+    async getReview(
+        userId: string,
+        rideId: string,
+        role: UserRole = UserRole.RIDER,
+    ) {
+        if (role === UserRole.ADMIN) {
+            const ride = await this.prisma.ride.findUnique({
+                where: { id: rideId },
+                select: { id: true },
+            });
+            if (!ride) {
+                throw new NotFoundException("Ride not found");
+            }
+            return this.prisma.rideReview.findMany({
+                where: { rideId },
+                orderBy: { createdAt: "desc" },
+                include: {
+                    reviewer: {
+                        select: { id: true, name: true, role: true },
+                    },
+                    reviewee: {
+                        select: { id: true, name: true, role: true },
+                    },
+                },
+            });
+        }
+
         const review = await this.prisma.rideReview.findUnique({
             where: {
                 rideId_reviewerId: {

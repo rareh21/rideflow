@@ -79,6 +79,14 @@ export class RidesController {
         return this.ridesService.createQuote(dto);
     }
 
+    @Get()
+    @Roles(UserRole.ADMIN)
+    getAllRidesForAdmin(
+        @Query() query: RideHistoryQueryDto,
+    ) {
+        return this.ridesService.getAllRidesForAdmin(query);
+    }
+
     @Get("me")
     @Roles(UserRole.RIDER)
     getMyRides(
@@ -147,6 +155,7 @@ export class RidesController {
     @Roles(
         UserRole.RIDER,
         UserRole.DRIVER,
+        UserRole.ADMIN,
     )
     getReceipt(
         @Param("id") rideId: string,
@@ -155,6 +164,7 @@ export class RidesController {
         return this.ridesService.getReceipt(
             rideId,
             user.userId,
+            user.role,
         );
     }
 
@@ -179,6 +189,7 @@ export class RidesController {
     @Roles(
         UserRole.RIDER,
         UserRole.DRIVER,
+        UserRole.ADMIN,
     )
     getReview(
         @Param("id") rideId: string,
@@ -187,6 +198,7 @@ export class RidesController {
         return this.ridesService.getReview(
             user.userId,
             rideId,
+            user.role,
         );
     }
 
@@ -194,6 +206,7 @@ export class RidesController {
     @Roles(
         UserRole.RIDER,
         UserRole.DRIVER,
+        UserRole.ADMIN,
     )
     findOne(
         @Param("id") rideId: string,
@@ -202,6 +215,7 @@ export class RidesController {
         return this.ridesService.findById(
             rideId,
             user.userId,
+            user.role,
         );
     }
 
@@ -246,7 +260,7 @@ export class RidesController {
     }
 
     @Post(":id/cancel")
-    @Roles(UserRole.RIDER, UserRole.DRIVER)
+    @Roles(UserRole.RIDER, UserRole.DRIVER, UserRole.ADMIN)
     cancelRide(
         @Param("id") rideId: string,
         @CurrentUser() user: AuthUser,

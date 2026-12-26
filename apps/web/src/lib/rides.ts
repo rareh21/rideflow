@@ -227,6 +227,58 @@ export async function cancelRide(
     );
 }
 
+export type AdminRide = Ride & {
+    payment?: {
+        id: string;
+        amount: number;
+        tipAmount?: number;
+        currency: string;
+        method: PaymentMethod;
+        status: string;
+    } | null;
+    refund?: {
+        id: string;
+        amount: number;
+        currency: string;
+        status: "PENDING" | "PROCESSING" | "SUCCEEDED" | "FAILED";
+        reason?: string | null;
+    } | null;
+};
+
+export type AdminRidesResponse = {
+    items: AdminRide[];
+    meta: {
+        total: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+        hasPreviousPage: boolean;
+        hasNextPage: boolean;
+    };
+};
+
+export async function getAdminRides(params: {
+    page?: number;
+    limit?: number;
+    status?: RideStatus;
+    search?: string;
+} = {}) {
+    const query = new URLSearchParams();
+    if (params.page) query.set("page", String(params.page));
+    if (params.limit) query.set("limit", String(params.limit));
+    if (params.status) query.set("status", params.status);
+    if (params.search?.trim()) query.set("search", params.search.trim());
+
+    const qs = query.toString();
+    return api<AdminRidesResponse>(`/rides${qs ? `?${qs}` : ""}`);
+}
+
+export async function matchRideDriver(rideId: string) {
+    return api<Ride>(`/rides/${rideId}/match-driver`, {
+        method: "POST",
+    });
+}
+
 export async function getRideRefund(
     rideId: string,
 ) {

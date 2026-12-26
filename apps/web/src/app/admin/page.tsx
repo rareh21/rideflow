@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+    Car,
     ChevronRight,
     Clock3,
     FileCheck2,
     ShieldCheck,
     UserCheck,
-    Users,
     Zap,
 } from "lucide-react";
 
@@ -118,12 +118,19 @@ export default function AdminDashboardPage() {
                         Quick Actions
                     </h2>
 
-                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         <ActionCard
                             icon={<FileCheck2 size={22} />}
                             title="Review Driver Applications"
                             description="Inspect submitted driving licences, approve verified drivers, or provide feedback on rejected applications."
                             href="/admin/driver-applications"
+                        />
+
+                        <ActionCard
+                            icon={<Car size={22} />}
+                            title="Monitor & Manage Rides"
+                            description="Search all platform rides, match available drivers to waiting requests, inspect details, or cancel stuck trips."
+                            href="/admin/rides"
                         />
 
                         <ActionCard

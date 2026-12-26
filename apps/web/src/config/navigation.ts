@@ -142,6 +142,13 @@ export const ADMIN_NAVIGATION: NavigationItem[] = [
             Permissions.ADMIN_DRIVER_APPLICATIONS_VIEW,
     },
     {
+        label: "Rides",
+        href: "/admin/rides",
+        icon: Car,
+        permission:
+            Permissions.ADMIN_DASHBOARD_VIEW,
+    },
+    {
         label: "Users",
         href: "/admin/users",
         icon: Users,
