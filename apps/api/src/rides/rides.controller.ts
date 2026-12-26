@@ -246,7 +246,7 @@ export class RidesController {
     }
 
     @Post(":id/cancel")
-    @Roles(UserRole.RIDER)
+    @Roles(UserRole.RIDER, UserRole.DRIVER)
     cancelRide(
         @Param("id") rideId: string,
         @CurrentUser() user: AuthUser,
@@ -256,6 +256,7 @@ export class RidesController {
             rideId,
             user.userId,
             dto,
+            user.role,
         );
     }
 

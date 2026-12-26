@@ -68,10 +68,20 @@ describe("RidesService — Cancellation & Refunds (Batch 11)", () => {
                     return Promise.resolve(null);
                 }),
                 updateMany: jest.fn().mockImplementation(({ where, data }) => {
+                    const statusMatches =
+                        typeof where.status === "object" && where.status?.in
+                            ? where.status.in.includes(currentRide.status)
+                            : where.status === currentRide.status;
+                    const riderMatches =
+                        where.riderId === undefined || where.riderId === currentRide.riderId;
+                    const driverMatches =
+                        where.driverId === undefined || where.driverId === currentRide.driverId;
+
                     if (
                         where.id === RIDE_ID &&
-                        where.riderId === currentRide.riderId &&
-                        where.status === currentRide.status
+                        riderMatches &&
+                        driverMatches &&
+                        statusMatches
                     ) {
                         Object.assign(currentRide, data, { updatedAt: new Date() });
                         return Promise.resolve({ count: 1 });
@@ -263,6 +273,107 @@ describe("RidesService — Cancellation & Refunds (Batch 11)", () => {
                         id: "ref-1",
                         amount: 250,
                     }),
+                }),
+            );
+        });
+    });
+
+    describe("Driver Cancellation", () => {
+        it("allows the assigned driver to cancel an assigned ride with reason and note, releases driver, clears OTP, and creates rider refund", async () => {
+            currentRide = { ...buildRide(RideStatus.DRIVER_ARRIVED), pickupOtp: "4829" };
+
+            const result = await service.cancelRide(
+                RIDE_ID,
+                DRIVER_USER_ID,
+                {
+                    reason: CancellationReason.DRIVER_UNAVAILABLE,
+                    note: "Flat tire near pickup",
+                },
+                UserRole.DRIVER,
+            );
+
+            expect(result.status).toBe(RideStatus.CANCELLED);
+            expect(result.cancellationReason).toBe(CancellationReason.DRIVER_UNAVAILABLE);
+            expect(result.cancellationNote).toBe("Flat tire near pickup");
+            expect(result.cancelledById).toBe(DRIVER_USER_ID);
+            expect(currentRide.pickupOtp).toBeNull();
+            expect(mockPrisma.driver.updateMany).toHaveBeenCalledWith({
+                where: { id: DRIVER_ID, status: "BUSY" },
+                data: { status: "AVAILABLE" },
+            });
+            expect(mockRefundService.createRefundForRide).toHaveBeenCalledWith(
+                mockPrisma,
+                RIDE_ID,
+                RIDER_ID,
+                CancellationReason.DRIVER_UNAVAILABLE,
+            );
+            expect(mockRefundService.processRefundJob).toHaveBeenCalledWith("ref-job-1");
+            expect(mockGateway.emitRideCancelled).toHaveBeenCalledWith(
+                RIDER_ID,
+                DRIVER_USER_ID,
+                expect.objectContaining({
+                    rideId: RIDE_ID,
+                    cancellationReason: CancellationReason.DRIVER_UNAVAILABLE,
+                    cancelledById: DRIVER_USER_ID,
+                    refund: expect.objectContaining({ id: "ref-1", amount: 250 }),
+                }),
+            );
+        });
+
+        it("allows driver cancellation in DRIVER_ASSIGNED and DRIVER_ARRIVING statuses", async () => {
+            for (const status of [RideStatus.DRIVER_ASSIGNED, RideStatus.DRIVER_ARRIVING]) {
+                currentRide = buildRide(status);
+                const result = await service.cancelRide(RIDE_ID, DRIVER_USER_ID, undefined, UserRole.DRIVER);
+                expect(result.status).toBe(RideStatus.CANCELLED);
+                expect(result.cancellationReason).toBe(CancellationReason.DRIVER_UNAVAILABLE);
+            }
+        });
+
+        it("forbids another driver from cancelling a ride they are not assigned to", async () => {
+            currentRide = buildRide(RideStatus.DRIVER_ASSIGNED);
+
+            await expect(
+                service.cancelRide(RIDE_ID, "other-driver-user", undefined, UserRole.DRIVER),
+            ).rejects.toThrow(ForbiddenException);
+        });
+
+        it("rejects driver cancellation when ride is IN_PROGRESS, COMPLETED, or CANCELLED", async () => {
+            for (const status of [RideStatus.IN_PROGRESS, RideStatus.COMPLETED, RideStatus.CANCELLED]) {
+                currentRide = buildRide(status);
+                await expect(
+                    service.cancelRide(RIDE_ID, DRIVER_USER_ID, undefined, UserRole.DRIVER),
+                ).rejects.toThrow(BadRequestException);
+            }
+        });
+
+        it("handles concurrent status change during driver cancellation without releasing driver or refunding", async () => {
+            currentRide = buildRide(RideStatus.DRIVER_ARRIVED);
+            mockPrisma.ride.updateMany.mockResolvedValueOnce({ count: 0 });
+
+            await expect(
+                service.cancelRide(RIDE_ID, DRIVER_USER_ID, undefined, UserRole.DRIVER),
+            ).rejects.toThrow(BadRequestException);
+
+            expect(mockPrisma.driver.updateMany).not.toHaveBeenCalled();
+            expect(mockRefundService.createRefundForRide).not.toHaveBeenCalled();
+        });
+
+        it("delegates updateStatus(CANCELLED) by assigned driver to the same refund-aware path", async () => {
+            currentRide = buildRide(RideStatus.DRIVER_ASSIGNED);
+
+            const result = await service.updateStatus(RIDE_ID, DRIVER_USER_ID, RideStatus.CANCELLED);
+
+            expect(result.status).toBe(RideStatus.CANCELLED);
+            expect(result.cancellationReason).toBe(CancellationReason.OTHER);
+            expect(mockPrisma.driver.updateMany).toHaveBeenCalledWith({
+                where: { id: DRIVER_ID, status: "BUSY" },
+                data: { status: "AVAILABLE" },
+            });
+            expect(mockGateway.emitRideCancelled).toHaveBeenCalledWith(
+                RIDER_ID,
+                DRIVER_USER_ID,
+                expect.objectContaining({
+                    refund: expect.objectContaining({ id: "ref-1" }),
                 }),
             );
         });

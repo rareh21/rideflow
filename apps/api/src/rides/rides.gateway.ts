@@ -8,6 +8,7 @@ import {
 } from "@nestjs/websockets";
 import { JwtService } from "@nestjs/jwt";
 import { Server, Socket } from "socket.io";
+import { getAllowedCorsOrigins } from "../config/cors";
 
 type AuthenticatedSocket = Socket & {
     data: {
@@ -39,7 +40,18 @@ export type DriverLocationUpdatedPayload = {
 
 @WebSocketGateway({
     cors: {
-        origin: "http://localhost:3000",
+        origin: (
+            requestOrigin: string | undefined,
+            callback: (err: Error | null, allow?: boolean) => void,
+        ) => {
+            if (!requestOrigin) {
+                callback(null, true);
+                return;
+            }
+            const normalized = requestOrigin.replace(/\/+$/, "");
+            callback(null, getAllowedCorsOrigins().includes(normalized));
+        },
+        credentials: true,
     },
 })
 @Injectable()

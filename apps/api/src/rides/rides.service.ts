@@ -13,6 +13,7 @@ import {
     Prisma,
     RideStatus,
     RideType,
+    UserRole,
 } from "@prisma/client";
 
 import { PrismaService } from "../prisma/prisma.service";
@@ -825,7 +826,12 @@ export class RidesService {
         rideId: string,
         userId: string,
         dto?: CancelRideDto,
+        role: UserRole = UserRole.RIDER,
     ) {
+        if (role === UserRole.DRIVER) {
+            return this.cancelRideAsDriver(rideId, userId, dto);
+        }
+
         const reason = dto?.reason ?? CancellationReason.CHANGE_OF_PLANS;
         const note = dto?.note ?? null;
         const now = new Date();
@@ -954,6 +960,160 @@ export class RidesService {
         return result.ride;
     }
 
+    private async cancelRideAsDriver(
+        rideId: string,
+        driverUserId: string,
+        dto?: CancelRideDto,
+    ) {
+        const cancellableStatuses: RideStatus[] = [
+            RideStatus.DRIVER_ASSIGNED,
+            RideStatus.DRIVER_ARRIVING,
+            RideStatus.DRIVER_ARRIVED,
+        ];
+        const reason = dto?.reason ?? CancellationReason.DRIVER_UNAVAILABLE;
+        const note = dto?.note?.trim() || "Cancelled by driver";
+        const now = new Date();
+
+        let createdRefundJobId: string | null = null;
+
+        const result = await this.prisma.$transaction(async (tx) => {
+            const existing = await tx.ride.findUnique({
+                where: { id: rideId },
+                include: {
+                    driver: {
+                        select: {
+                            id: true,
+                            userId: true,
+                        },
+                    },
+                },
+            });
+
+            if (!existing) {
+                throw new NotFoundException("Ride not found");
+            }
+
+            if (!existing.driver || existing.driver.userId !== driverUserId) {
+                throw new ForbiddenException(
+                    "You do not have access to cancel this ride",
+                );
+            }
+
+            if (!cancellableStatuses.includes(existing.status)) {
+                throw new BadRequestException(
+                    `Driver can only cancel an assigned ride before it starts. Current status: ${existing.status}`,
+                );
+            }
+
+            const updateResult = await tx.ride.updateMany({
+                where: {
+                    id: rideId,
+                    driverId: existing.driver.id,
+                    status: { in: cancellableStatuses },
+                },
+                data: {
+                    status: RideStatus.CANCELLED,
+                    cancellationReason: reason,
+                    cancellationNote: note,
+                    cancelledAt: now,
+                    cancelledById: driverUserId,
+                    pickupOtp: null,
+                },
+            });
+
+            if (updateResult.count === 0) {
+                throw new BadRequestException(
+                    "Ride status changed and can no longer be cancelled",
+                );
+            }
+
+            await tx.driver.updateMany({
+                where: {
+                    id: existing.driver.id,
+                    status: "BUSY",
+                },
+                data: {
+                    status: "AVAILABLE",
+                },
+            });
+
+            const refundResult = await this.refundService.createRefundForRide(
+                tx,
+                rideId,
+                existing.riderId,
+                reason,
+            );
+
+            if (refundResult?.jobId) {
+                createdRefundJobId = refundResult.jobId;
+            }
+
+            const fullRide = await tx.ride.findUnique({
+                where: { id: rideId },
+                include: {
+                    pickupLocation: true,
+                    destinationLocation: true,
+                    rider: {
+                        select: {
+                            id: true,
+                            name: true,
+                            email: true,
+                        },
+                    },
+                    driver: {
+                        select: {
+                            id: true,
+                            status: true,
+                            user: {
+                                select: {
+                                    id: true,
+                                    name: true,
+                                },
+                            },
+                            vehicle: {
+                                select: {
+                                    make: true,
+                                    model: true,
+                                    year: true,
+                                    plateNumber: true,
+                                },
+                            },
+                        },
+                    },
+                    payment: true,
+                    refund: true,
+                    reviews: true,
+                },
+            });
+
+            return {
+                ride: fullRide!,
+                refund: refundResult?.refund ?? null,
+            };
+        });
+
+        this.rideTimeoutService.cancelTimer(rideId);
+        this.emitRideUpdated(result.ride);
+        this.ridesGateway.emitRideCancelled(
+            result.ride.riderId,
+            result.ride.driver?.user?.id ?? driverUserId,
+            {
+                rideId: result.ride.id,
+                cancellationReason: result.ride.cancellationReason,
+                cancellationNote: result.ride.cancellationNote,
+                cancelledAt: result.ride.cancelledAt ?? now,
+                cancelledById: driverUserId,
+                refund: result.refund,
+            },
+        );
+
+        if (createdRefundJobId) {
+            void this.refundService.processRefundJob(createdRefundJobId);
+        }
+
+        return result.ride;
+    }
+
     async updateStatus(
         rideId: string,
         userId: string,
@@ -1040,6 +1200,13 @@ export class RidesService {
                         "Invalid pickup verification PIN. Please ask the rider for the 4-digit code.",
                     );
                 }
+            }
+
+            if (nextStatus === RideStatus.CANCELLED) {
+                return this.cancelRideAsDriver(rideId, userId, {
+                    reason: CancellationReason.OTHER,
+                    note: "Cancelled by driver",
+                });
             }
         }
 

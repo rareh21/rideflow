@@ -11,9 +11,10 @@ interface CancellationDialogProps {
     onConfirm: (reason: CancellationReason, note?: string) => Promise<void>;
     isCancelling?: boolean;
     error?: string | null;
+    role?: "RIDER" | "DRIVER";
 }
 
-const REASONS: Array<{ value: CancellationReason; label: string; description: string }> = [
+const RIDER_REASONS: Array<{ value: CancellationReason; label: string; description: string }> = [
     {
         value: "DRIVER_TAKING_TOO_LONG",
         label: "Driver is taking too long",
@@ -51,14 +52,45 @@ const REASONS: Array<{ value: CancellationReason; label: string; description: st
     },
 ];
 
-export function CancellationDialog({
+const DRIVER_REASONS: Array<{ value: CancellationReason; label: string; description: string }> = [
+    {
+        value: "DRIVER_UNAVAILABLE",
+        label: "Unable to complete pickup",
+        description: "Vehicle issue, traffic, or unexpected delay.",
+    },
+    {
+        value: "WRONG_PICKUP_LOCATION",
+        label: "Pickup location unreachable",
+        description: "Address is inaccessible or inaccurate.",
+    },
+    {
+        value: "OTHER",
+        label: "Other reason",
+        description: "Share brief details below so the rider stays informed.",
+    },
+];
+
+export function CancellationDialog(props: CancellationDialogProps) {
+    if (!props.isOpen) {
+        return null;
+    }
+
+    return <CancellationDialogContent key={props.role ?? "RIDER"} {...props} />;
+}
+
+function CancellationDialogContent({
     isOpen,
     onClose,
     onConfirm,
     isCancelling = false,
     error = null,
+    role = "RIDER",
 }: CancellationDialogProps) {
-    const [selectedReason, setSelectedReason] = useState<CancellationReason>("CHANGE_OF_PLANS");
+    const reasons = role === "DRIVER" ? DRIVER_REASONS : RIDER_REASONS;
+    const defaultReason: CancellationReason =
+        role === "DRIVER" ? "DRIVER_UNAVAILABLE" : "CHANGE_OF_PLANS";
+
+    const [selectedReason, setSelectedReason] = useState<CancellationReason>(defaultReason);
     const [note, setNote] = useState("");
 
     // Close on Escape key
@@ -71,10 +103,6 @@ export function CancellationDialog({
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [isOpen, isCancelling, onClose]);
-
-    if (!isOpen) {
-        return null;
-    }
 
     async function handleSubmit(e: React.FormEvent) {
         e.preventDefault();
@@ -127,7 +155,7 @@ export function CancellationDialog({
                             Reason for cancellation
                         </legend>
                         <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                            {REASONS.map((r) => {
+                            {reasons.map((r) => {
                                 const isChecked = selectedReason === r.value;
                                 return (
                                     <label
@@ -178,14 +206,25 @@ export function CancellationDialog({
                         />
                     </div>
 
-                    {/* No Charge Notice */}
+                    {/* Notice */}
                     <div className="flex items-start gap-3 rounded-2xl bg-[var(--rf-surface-muted)] border border-[var(--rf-border)] p-3.5 text-xs text-[var(--rf-midnight)]">
                         <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-[var(--rf-green-dark)]" />
                         <div>
-                            <p className="font-semibold">No cancellation fee</p>
-                            <p className="text-[var(--rf-muted)] text-[11px] mt-0.5">
-                                You have not been charged for this ride. No payment transaction was processed.
-                            </p>
+                            {role === "DRIVER" ? (
+                                <>
+                                    <p className="font-semibold">Rider will be notified</p>
+                                    <p className="text-[var(--rf-muted)] text-[11px] mt-0.5">
+                                        The rider will be notified immediately, any eligible refund will be processed, and your status will return to available.
+                                    </p>
+                                </>
+                            ) : (
+                                <>
+                                    <p className="font-semibold">No cancellation fee</p>
+                                    <p className="text-[var(--rf-muted)] text-[11px] mt-0.5">
+                                        You have not been charged for this ride. No payment transaction was processed.
+                                    </p>
+                                </>
+                            )}
                         </div>
                     </div>
 

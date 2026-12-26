@@ -20,9 +20,11 @@ import { useEffect, useState } from "react";
 import { useDriverLocation } from "@/hooks/use-driver-location";
 
 import {
+    cancelRide as cancelRideRequest,
     getRide,
     getRideReceipt,
     getUserRatingSummary,
+    type CancellationReason,
     type Ride,
     type RideReceiptData,
     type RideStatus,
@@ -33,6 +35,7 @@ import { subscribeToRideUpdates } from "@/lib/ride-realtime";
 import { Button } from "@/components/ui/button";
 import { RideReceipt } from "@/components/ride-receipt";
 import { RideReviewSection } from "@/components/ride-review-section";
+import { CancellationDialog } from "@/components/rides/cancellation-dialog";
 
 const ACTIONS: Partial<Record<RideStatus, {
     next: RideStatus;
@@ -79,6 +82,8 @@ export default function DriverRideDetailsPage() {
     const [loading, setLoading] = useState(true);
     const [updating, setUpdating] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [showCancelDialog, setShowCancelDialog] = useState(false);
+    const [cancelError, setCancelError] = useState<string | null>(null);
 
     const isTrackingActive =
         ride?.status === "DRIVER_ASSIGNED" ||
@@ -170,17 +175,19 @@ export default function DriverRideDetailsPage() {
         }
     }
 
-    async function cancelRide() {
+    async function handleConfirmCancel(reason: CancellationReason, note?: string) {
         if (!ride || !canDriverCancel(ride.status) || updating) {
             return;
         }
 
         try {
             setUpdating(true);
+            setCancelError(null);
             setError(null);
-            setRide(await updateRideStatus(ride.id, "CANCELLED"));
+            setRide(await cancelRideRequest(ride.id, reason, note));
+            setShowCancelDialog(false);
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Unable to cancel this ride.");
+            setCancelError(err instanceof Error ? err.message : "Unable to cancel this ride.");
         } finally {
             setUpdating(false);
         }
@@ -362,7 +369,15 @@ export default function DriverRideDetailsPage() {
                                     <p className="text-sm text-[var(--rf-muted)]">
                                         Need to cancel before the trip starts?
                                     </p>
-                                    <Button className="mt-3" variant="danger" disabled={updating} onClick={() => void cancelRide()}>
+                                    <Button
+                                        className="mt-3"
+                                        variant="danger"
+                                        disabled={updating}
+                                        onClick={() => {
+                                            setCancelError(null);
+                                            setShowCancelDialog(true);
+                                        }}
+                                    >
                                         {updating ? <><Loader2 size={16} className="animate-spin" />Cancelling ride...</> : <><XCircle size={16} />Cancel ride</>}
                                     </Button>
                                 </div>
@@ -373,6 +388,20 @@ export default function DriverRideDetailsPage() {
                     )}
                 </section>
             </div>
+
+            <CancellationDialog
+                isOpen={showCancelDialog}
+                onClose={() => {
+                    if (!updating) {
+                        setShowCancelDialog(false);
+                        setCancelError(null);
+                    }
+                }}
+                onConfirm={handleConfirmCancel}
+                isCancelling={updating}
+                error={cancelError}
+                role="DRIVER"
+            />
         </main>
     );
 }

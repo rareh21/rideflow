@@ -209,14 +209,20 @@ export async function cancelRide(
     reason?: CancellationReason | string,
     note?: string,
 ) {
+    const body: Record<string, string> = {};
+    if (reason) {
+        body.reason = reason;
+    }
+    const trimmedNote = note?.trim();
+    if (trimmedNote) {
+        body.note = trimmedNote;
+    }
+
     return api<Ride>(
         `/rides/${rideId}/cancel`,
         {
             method: "POST",
-            body: JSON.stringify({
-                reason: reason ?? "CHANGE_OF_PLANS",
-                note: note ?? null,
-            }),
+            body: JSON.stringify(body),
         },
     );
 }

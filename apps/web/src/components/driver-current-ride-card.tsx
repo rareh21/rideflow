@@ -19,11 +19,12 @@ import { useRouter } from "next/navigation";
 
 import { useDriverLocation } from "@/hooks/use-driver-location";
 
-import { getUserRatingSummary, updateRideStatus, type Ride, type RideReceiptData, type RideStatus, type UserRatingSummary } from "@/lib/rides";
+import { cancelRide, getUserRatingSummary, updateRideStatus, type CancellationReason, type Ride, type RideReceiptData, type RideStatus, type UserRatingSummary } from "@/lib/rides";
 import { determineVehicleType } from "@/lib/vehicles";
 import { RouteMap } from "@/components/route-map";
 import { RideReceipt } from "@/components/ride-receipt";
 import { RideReviewSection } from "@/components/ride-review-section";
+import { CancellationDialog } from "@/components/rides/cancellation-dialog";
 
 const STATUS_CONFIG: Record<
     RideStatus,
@@ -91,6 +92,8 @@ export function DriverCurrentRideCard({
     const [error, setError] = useState<string | null>(null);
     const [feedback, setFeedback] = useState<string | null>(null);
     const [showCompletionModal, setShowCompletionModal] = useState(false);
+    const [showCancelDialog, setShowCancelDialog] = useState(false);
+    const [cancelError, setCancelError] = useState<string | null>(null);
     const [completedSummary, setCompletedSummary] = useState<Ride | null>(null);
     const [completedReceipt, setCompletedReceipt] = useState<RideReceiptData | null>(null);
     const [otpInput, setOtpInput] = useState("");
@@ -165,6 +168,27 @@ export function DriverCurrentRideCard({
         } finally {
             setUpdating(false);
             setShowCompletionModal(false);
+        }
+    }
+
+    async function handleDriverCancel(reason: CancellationReason, note?: string) {
+        if (updating) return;
+
+        try {
+            setUpdating(true);
+            setCancelError(null);
+            setError(null);
+
+            await cancelRide(ride.id, reason, note);
+            setShowCancelDialog(false);
+            setFeedback("Ride cancelled.");
+            onCompleted?.();
+        } catch (err) {
+            setCancelError(
+                err instanceof Error ? err.message : "Unable to cancel this ride.",
+            );
+        } finally {
+            setUpdating(false);
         }
     }
 
@@ -488,7 +512,10 @@ export function DriverCurrentRideCard({
                     <button
                         type="button"
                         disabled={updating}
-                        onClick={() => void handleStatusTransition("CANCELLED")}
+                        onClick={() => {
+                            setCancelError(null);
+                            setShowCancelDialog(true);
+                        }}
                         className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 text-sm font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-60"
                     >
                         {updating ? (
@@ -500,6 +527,20 @@ export function DriverCurrentRideCard({
                     </button>
                 )}
             </div>
+
+            <CancellationDialog
+                isOpen={showCancelDialog}
+                onClose={() => {
+                    if (!updating) {
+                        setShowCancelDialog(false);
+                        setCancelError(null);
+                    }
+                }}
+                onConfirm={handleDriverCancel}
+                isCancelling={updating}
+                error={cancelError}
+                role="DRIVER"
+            />
 
             {/* Confirmation Modal for Ride Completion */}
             {showCompletionModal && (
