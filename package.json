@@ -4,7 +4,10 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "pnpm --filter api build && pnpm --filter web build",
+    "lint": "pnpm --filter api lint:check && pnpm --filter web lint",
+    "test": "pnpm --filter api test --runInBand",
+    "prisma:validate": "pnpm --filter api exec prisma validate",
     "generate:postman": "node scripts/generate-postman.cjs"
   },
   "keywords": [],

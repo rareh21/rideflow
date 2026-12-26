@@ -8,10 +8,12 @@ import {
     Post,
     Req,
 } from "@nestjs/common";
+import { SkipThrottle } from "@nestjs/throttler";
 import type { Request } from "express";
 import { StripePaymentProvider } from "./providers/stripe-payment.provider";
 import { PaymentService } from "./payment.service";
 
+@SkipThrottle()
 @Controller("payments/webhook")
 export class StripeWebhookController {
     private readonly logger = new Logger(StripeWebhookController.name);

@@ -1,413 +1,126 @@
-# 🚕 RideFlow
+# RideFlow
 
-> A full-stack ride-hailing platform built with modern TypeScript technologies and a scalable monorepo architecture.
+> Full-stack, role-based ride-hailing platform built with **Next.js 16**, **NestJS 11**, **Prisma**, **PostgreSQL 18**, and **Socket.IO**.
 
-RideFlow is a ride-hailing platform designed to connect **riders and drivers** through a secure, scalable, and maintainable system.
-
-The project is being developed as a **Turborepo monorepo**, with a Next.js frontend, NestJS backend, PostgreSQL database, and Prisma ORM.
+> **Portfolio Demo Notice:** Payments and payouts operate in simulated/mock mode unless Stripe test/live keys are explicitly configured. Do not use real passwords, personal details, or payment data on a public demo instance.
 
 ---
 
-## 🏗️ Architecture
+## Architecture
 
 ```text
 rideflow/
-│
 ├── apps/
-│   ├── web/              # Next.js frontend
-│   └── api/              # NestJS backend
-│
-├── packages/
-│   ├── types/            # Shared TypeScript types
-│   └── config/           # Shared configuration
-│
-├── docs/                 # Project documentation
-│
-├── .github/
-│   └── workflows/        # GitHub Actions
-│
-├── docker-compose.yml    # Local infrastructure
-├── package.json
-├── pnpm-workspace.yaml
-├── turbo.json
-└── README.md
+│   ├── web/              # Next.js 16 App Router (React 19, Tailwind CSS 4)
+│   └── api/              # NestJS 11 REST API, JWT Auth, Socket.IO, Prisma ORM
+├── docs/                 # Project context, role briefs, and work queue
+├── postman/              # Postman collection and environment
+├── docker-compose.yml    # Local PostgreSQL 18
+└── package.json          # Workspace root scripts
 ```
 
 ---
 
-## 🛠️ Tech Stack
+## Implemented Features
 
-### Frontend
+### Rider Flow (`/rider/*`)
+- Register/login, profile management, saved places CRUD, preferences, and password change
+- Location autocomplete, reverse geocoding, route preview, and fare quote (`GO`, `PLUS`, `XL`)
+- Ride booking with 2-minute no-driver auto-cancel timeout
+- Live driver tracking map via Socket.IO + GPS broadcasts
+- 4-digit Pickup Verification PIN/OTP (visible to rider, masked from driver payloads)
+- Cancellation with structured reasons and durable refund pipeline
+- Post-ride receipt, interactive tipping (preset/custom), two-way ratings, payment history, and searchable ride history
+- Driver application submission & reapply flow
 
-* **Next.js**
-* **TypeScript**
-* **Tailwind CSS**
-* **App Router**
+### Driver Flow (`/driver/*`)
+- Availability management (`OFFLINE`, `AVAILABLE`, `BUSY`) and vehicle management
+- Live ride request feed, atomic ride acceptance, and status progression (`DRIVER_ASSIGNED → DRIVER_ARRIVING → DRIVER_ARRIVED → IN_PROGRESS` with PIN verification → `COMPLETED`)
+- Driver cancellation with reason/note, atomic driver release (`BUSY → AVAILABLE`), and automatic rider refund/notification
+- Earnings summary (`/driver/earnings`) with lifetime/today/7-day totals, tips, payment breakdown, and recent trips
+- Searchable ride history and rider ratings
 
-### Backend
+### Admin Flow (`/admin/*`)
+- Operations dashboard (`/admin`)
+- Driver application review portal (`/admin/driver-applications`) — approve/reject with reason and atomic role promotion
+- Platform rides console (`/admin/rides`) — list/filter/search, inspect details (OTP masked), match available driver, cancel stuck rides
+- Users & drivers directory (`/admin/users`) — paginated role filter, search, vehicle & status visibility
+- Payments & refunds console (`/admin/payments`) — fare/tip volume aggregates, filter/search, and retry failed refund jobs
 
-* **NestJS**
-* **TypeScript**
-* **JWT Authentication**
-* **Role-Based Authorization**
-* **bcrypt**
-
-### Database
-
-* **PostgreSQL**
-* **Prisma ORM**
-* **Docker**
-
-### Tooling
-
-* **Node.js**
-* **pnpm**
-* **Turborepo**
-* **Git & GitHub**
-
----
-
-## 🚀 Current Features
-
-### Project Foundation
-
-* pnpm workspace monorepo
-* Turborepo configuration
-* Next.js frontend
-* NestJS backend
-* Shared packages
-* Environment configuration
-* Docker development setup
-* GitHub workflow structure
-
-### Database
-
-* PostgreSQL Docker container
-* Prisma configuration
-* Database migrations
-* Prisma Client
-* Prisma service/module
-* Database health check
-
-### Core Models
-
-* User
-* Driver
-* Vehicle
-* User → Driver relationship
-* Driver → Vehicle relationship
-* User roles
-* Driver status
-
-### Authentication & Authorization
-
-* User registration
-* User login
-* DTO validation
-* Password hashing with bcrypt
-* Duplicate email handling
-* JWT access tokens
-* JWT strategy
-* JWT authentication guard
-* Current-user decorator
-* Typed authenticated user
-* Roles decorator
-* Roles guard
-* Rider authorization
-* Driver authorization
-* Admin authorization
-* Refresh-token session management
-
-### User Management
-
-* User module
-* User profile
-* Get profile
-* Update profile
-* User validation
-
-### Driver Management
-
-* Driver module
-* Driver profile
-* Driver onboarding
-* Driver status management
-* Online/offline state
-* Available/busy state
-
-### Vehicle Management
-
-* Vehicle module
-* Add vehicle
-* Update vehicle
-* Vehicle validation
-* Vehicle information
+### Security & Payments
+- JWT auth, role guards (`RIDER`, `DRIVER`, `ADMIN`), permission guards, DTO validation (`whitelist` + `forbidNonWhitelisted`)
+- `helmet` security headers, `@nestjs/throttler` rate limiting (stricter limits on `/auth/login` and `/auth/register`)
+- Dynamic `CORS_ORIGIN` configuration for HTTP and Socket.IO
+- Google Maps APIs (optional — falls back automatically to free OpenStreetMap Nominatim + OSRM when unset)
+- Stripe PaymentProvider (`RF-010`) with automatic `MockPaymentProvider` fallback when `STRIPE_SECRET_KEY` is unset
 
 ---
 
-## 📍 Development Roadmap
+## Local Setup
 
-### Phase 1 — Foundation
+### 1. Prerequisites
+- Node.js 20+
+- pnpm 11+
+- Docker (for PostgreSQL 18)
 
-* [x] Project setup
-* [x] Monorepo architecture
-* [x] Database foundation
-* [x] Basic authentication
-* [x] JWT authorization
-* [x] User management
-* [x] Driver management
-* [x] Vehicle management
-* [ ] Complete refresh-token session management
-
-### Phase 2 — Ride Management
-
-* [x] Ride request
-* [x] Driver ride acceptance
-* [x] Ride lifecycle
-* [x] Ride cancellation
-* [x] Driver matching
-* [x] Ride history
-* [x] Ride status tracking
-
-### Phase 3 — Location & Real-Time
-
-* [x] Driver location tracking
-* [x] Rider location
-* [x] Real-time ride updates
-* [x] WebSocket integration
-* [x] Driver availability discovery
-
-### Phase 4 — Payments
-
-* [x] Fare calculation
-* [x] Payment integration
-* [x] Transaction management
-* [x] Cancellation refunds & durable processing
-* [ ] Driver earnings
-* [x] Payment history
-
-### Phase 5 — Production Readiness
-
-* [ ] Notifications
-* [ ] Rate limiting
-* [ ] Logging
-* [ ] Monitoring
-* [ ] Automated testing
-* [ ] CI/CD
-* [ ] Production deployment
-
----
-
-## ⚙️ Getting Started
-
-### Prerequisites
-
-Make sure you have installed:
-
-* Node.js
-* pnpm
-* Docker
-* Git
-
-### Clone the repository
-
-```bash
-git clone git@github.com:rareh21/rideflow.git
-cd rideflow
-```
-
-### Install dependencies
-
-```bash
-pnpm install
-```
-
-### Configure environment variables
-
-Create the required environment files from the provided examples:
-
-```bash
-cp apps/api/.env.example apps/api/.env
-```
-
-Configure your database and authentication variables in `.env`.
-
-> Never commit real environment variables, credentials, secrets, or API keys to Git.
-
-### Start PostgreSQL
-
-```bash
+### 2. Start PostgreSQL
+```powershell
 docker compose up -d
 ```
 
-### Run database migrations
+### 3. Configure Environment
+Copy `apps/api/.env.example` to `apps/api/.env` and fill in values:
 
-```bash
-pnpm --filter api exec prisma migrate dev
-```
+| Variable | Required | Description |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | PostgreSQL connection string |
+| `JWT_ACCESS_SECRET` | Yes | Strong secret for access JWTs |
+| `JWT_REFRESH_SECRET` | Yes | Strong secret for refresh tokens |
+| `CORS_ORIGIN` | No | Comma-separated frontend origins (defaults to `http://localhost:3000`) |
+| `GOOGLE_MAPS_API_KEY` | No | Backend-only Google Maps key; falls back to OSM/OSRM if omitted |
+| `STRIPE_SECRET_KEY` | No | Enables Stripe provider; falls back to `MockPaymentProvider` if omitted |
+| `STRIPE_WEBHOOK_SECRET` | No | Stripe webhook signing secret |
 
-### Generate Prisma Client
+For the web client (`apps/web/.env.local`):
+- `NEXT_PUBLIC_API_URL=http://localhost:4000`
 
-```bash
-pnpm --filter api exec prisma generate
-```
-
-### Start the development environment
-
-```bash
-pnpm dev
-```
-
-The applications will be available at:
-
-```text
-Frontend: http://localhost:3000
-Backend:  http://localhost:4000
-```
-
-Backend health check:
-
-```text
-GET /health
+### 4. Install, Migrate & Run
+```powershell
+pnpm install
+pnpm --filter api exec prisma migrate deploy
+pnpm --filter api start:dev
+# In a second terminal:
+pnpm --filter web dev
 ```
 
 ---
 
-## 📂 Workspace Commands
+## Workspace Commands
 
-Run all applications in development mode:
-
-```bash
-pnpm dev
-```
-
-Build the entire monorepo:
-
-```bash
-pnpm build
-```
-
-Run linting:
-
-```bash
-pnpm lint
-```
-
-Run tests:
-
-```bash
-pnpm test
-```
-
-Format the code:
-
-```bash
-pnpm format
+```powershell
+pnpm build              # Build API and Web apps
+pnpm lint               # Run non-mutating ESLint checks on API and Web
+pnpm test               # Run API unit tests (--runInBand)
+pnpm prisma:validate    # Validate Prisma schema
+pnpm generate:postman   # Regenerate Postman collection
 ```
 
 ---
 
-## 🗄️ Prisma
-
-Useful Prisma commands:
-
-```bash
-pnpm --filter api exec prisma studio
-```
-
-```bash
-pnpm --filter api exec prisma migrate dev
-```
-
-```bash
-pnpm --filter api exec prisma generate
-```
-
-```bash
-pnpm --filter api exec prisma validate
-```
+## Deploying as a Free Personal / Portfolio Demo
+1. **Database:** Create a free PostgreSQL database (Neon / Supabase / Render Postgres) and run `pnpm --filter api exec prisma migrate deploy`.
+2. **API (`apps/api`):** Deploy to a persistent Node host (Render / Railway / Fly.io — required for Socket.IO).
+   - Build: `pnpm --filter api exec prisma generate && pnpm --filter api build`
+   - Start: `pnpm --filter api exec prisma migrate deploy && pnpm --filter api start:prod`
+   - Set `DATABASE_URL`, fresh `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ORIGIN` (your Vercel URL), and `PORT`.
+   - Leave `STRIPE_SECRET_KEY` unset for zero-cost mock mode, and leave `GOOGLE_MAPS_API_KEY` unset (or set strict billing quotas/budget alerts).
+3. **Web (`apps/web`):** Deploy to Vercel with `NEXT_PUBLIC_API_URL` pointing to your live HTTPS API URL.
+4. **Demo Tip:** Open two browser sessions (regular + incognito) to test Rider and Driver flows in real time.
 
 ---
 
-## 🔐 Authentication
-
-RideFlow uses JWT-based authentication with role-based authorization.
-
-Supported roles currently include:
-
-```text
-RIDER
-DRIVER
-ADMIN
-```
-
-The authentication architecture includes:
-
-```text
-Register
-   ↓
-Login
-   ↓
-JWT Access Token
-   ↓
-JWT Auth Guard
-   ↓
-Current User
-   ↓
-Roles Guard
-   ↓
-Protected Resource
-```
-
-Refresh tokens are being implemented to provide persistent session management, token rotation, revocation, and logout support.
-
----
-
-## 🧪 Testing
-
-The backend uses Jest for unit and integration testing.
-
-Run tests with:
-
-```bash
-pnpm test
-```
-
-Run tests for the API:
-
-```bash
-pnpm --filter api test
-```
-
----
-
-## 🤝 Contributing
-
-RideFlow is currently under active development.
-
-Before submitting changes:
-
-1. Create a feature branch.
-2. Keep changes focused.
-3. Follow the existing project structure.
-4. Add tests for new functionality where appropriate.
-5. Make sure linting and tests pass.
-6. Use descriptive commit messages.
-
-Example:
-
-```bash
-git checkout -b feat/ride-management
-```
-
----
-
-## 📄 License
-
-This project is currently private and under active development.
-
----
-
-## 🚕 RideFlow
-
-**Building the foundation for a modern, scalable ride-hailing platform.**
+## Known Demo Limitations
+- Payments run in mock mode by default; Stripe `rawBody`, lifecycle capture/cancel wiring, and Stripe Elements checkout UI are pending follow-ups.
+- Driver earnings are simulated totals from completed trips (no live bank payouts / Stripe Connect).
+- Proximity-based dispatch, vehicle class matching, in-ride chat/SOS, push/SMS/email delivery, and Redis/H3 scaling are post-demo items.
+- Fallback map tiles/routing rely on public OpenStreetMap & OSRM servers (suitable for low-volume demos only).
