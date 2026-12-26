@@ -8,10 +8,14 @@ import {
 	Post,
 	Delete,
 	Param,
+	Query,
 } from "@nestjs/common";
+import { UserRole } from "@prisma/client";
 
 import { UsersService } from "./users.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import { RolesGuard } from "../auth/guards/roles.guard";
+import { Roles } from "../auth/decorators/roles.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
 import type { AuthUser } from "../auth/types/auth-user.type";
@@ -19,6 +23,7 @@ import { UpdatePreferencesDto } from "./dto/update-preferences.dto";
 import { CreateSavedPlaceDto } from "./dto/create-saved-place.dto";
 import { UpdateSavedPlaceDto } from "./dto/update-saved-place.dto";
 import { ChangePasswordDto } from "./dto/change-password.dto";
+import { AdminUsersQueryDto } from "./dto/admin-users-query.dto";
 import { RequirePermission } from "../authorization/require-permission.decorator";
 import { PermissionsGuard } from "../authorization/permissions.guard";
 import { Permissions } from "../authorization/permissions";
@@ -29,6 +34,13 @@ export class UsersController {
 	constructor(
 		private readonly usersService: UsersService,
 	) { }
+
+	@Get()
+	@UseGuards(RolesGuard)
+	@Roles(UserRole.ADMIN)
+	listUsersForAdmin(@Query() query: AdminUsersQueryDto) {
+		return this.usersService.listUsersForAdmin(query);
+	}
 
 	@Get("me")
 	getProfile(@CurrentUser() user: AuthUser) {

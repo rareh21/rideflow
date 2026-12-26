@@ -5,17 +5,109 @@ import {
     NotFoundException,
     UnauthorizedException,
 } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
 import { UpdatePreferencesDto } from "./dto/update-preferences.dto";
 import { UpdateSavedPlaceDto } from "./dto/update-saved-place.dto";
 import { CreateSavedPlaceDto } from "./dto/create-saved-place.dto";
 import { ChangePasswordDto } from "./dto/change-password.dto";
+import { AdminUsersQueryDto } from "./dto/admin-users-query.dto";
 import * as bcrypt from "bcrypt";
 
 @Injectable()
 export class UsersService {
     constructor(private readonly prisma: PrismaService) { }
+
+    async listUsersForAdmin(query: AdminUsersQueryDto) {
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 10;
+        const skip = (page - 1) * limit;
+        const search = query.search?.trim();
+
+        const where: Prisma.UserWhereInput = {
+            ...(query.role ? { role: query.role } : {}),
+            ...(search
+                ? {
+                    OR: [
+                        { name: { contains: search, mode: "insensitive" } },
+                        { email: { contains: search, mode: "insensitive" } },
+                    ],
+                }
+                : {}),
+        };
+
+        const [total, items] = await Promise.all([
+            this.prisma.user.count({ where }),
+            this.prisma.user.findMany({
+                where,
+                skip,
+                take: limit,
+                orderBy: [
+                    { createdAt: "desc" },
+                    { id: "desc" },
+                ],
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                    role: true,
+                    createdAt: true,
+                    updatedAt: true,
+                    driver: {
+                        select: {
+                            id: true,
+                            status: true,
+                            licenseNumber: true,
+                            vehicle: {
+                                select: {
+                                    make: true,
+                                    model: true,
+                                    year: true,
+                                    plateNumber: true,
+                                },
+                            },
+                        },
+                    },
+                    driverApplication: {
+                        select: {
+                            id: true,
+                            status: true,
+                        },
+                    },
+                    _count: {
+                        select: {
+                            ridesAsRider: true,
+                        },
+                    },
+                },
+            }),
+        ]);
+
+        const totalPages = Math.ceil(total / limit) || 1;
+
+        return {
+            items: items.map((user) => ({
+                id: user.id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+                createdAt: user.createdAt,
+                updatedAt: user.updatedAt,
+                riderTripsCount: user._count.ridesAsRider,
+                driver: user.driver,
+                driverApplication: user.driverApplication,
+            })),
+            meta: {
+                total,
+                page,
+                limit,
+                totalPages,
+                hasPreviousPage: page > 1,
+                hasNextPage: page < totalPages,
+            },
+        };
+    }
 
     async findById(userId: string) {
         const user = await this.prisma.user.findUnique({

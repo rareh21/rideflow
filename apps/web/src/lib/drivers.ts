@@ -54,6 +54,44 @@ export type ReviewDriverApplicationPayload = {
     rejectionReason?: string;
 };
 
+export type DriverEarningsTrip = {
+    rideId: string;
+    rideType: "GO" | "PLUS" | "XL";
+    pickupLabel: string;
+    destinationLabel: string;
+    distanceKm: number;
+    durationMinutes: number;
+    fare: number;
+    tipAmount: number;
+    total: number;
+    paymentMethod: "UPI" | "CARD" | "CASH";
+    paymentStatus: string;
+    completedAt: string;
+};
+
+export type DriverEarningsSummary = {
+    currency: "INR";
+    totalTrips: number;
+    totalFares: number;
+    totalTips: number;
+    totalEarnings: number;
+    todayTrips: number;
+    todayEarnings: number;
+    weekTrips: number;
+    weekEarnings: number;
+    averagePerTrip: number;
+    paymentBreakdown: {
+        UPI: number;
+        CARD: number;
+        CASH: number;
+    };
+    recentTrips: DriverEarningsTrip[];
+};
+
+export async function getDriverEarnings() {
+    return api<DriverEarningsSummary>("/drivers/me/earnings");
+}
+
 export async function getDriverApplications() {
     return api<AdminDriverApplication[]>("/drivers/applications");
 }

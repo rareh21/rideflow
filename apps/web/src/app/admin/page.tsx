@@ -9,6 +9,7 @@ import {
     FileCheck2,
     ShieldCheck,
     UserCheck,
+    Users,
     Zap,
 } from "lucide-react";
 
@@ -131,6 +132,13 @@ export default function AdminDashboardPage() {
                             title="Monitor & Manage Rides"
                             description="Search all platform rides, match available drivers to waiting requests, inspect details, or cancel stuck trips."
                             href="/admin/rides"
+                        />
+
+                        <ActionCard
+                            icon={<Users size={22} />}
+                            title="Users & Drivers Directory"
+                            description="Browse riders, approved drivers, vehicles, driver statuses, and account roles across RideFlow."
+                            href="/admin/users"
                         />
 
                         <ActionCard

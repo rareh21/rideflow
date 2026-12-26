@@ -96,6 +96,12 @@ export class DriversController {
         return this.driversService.getMyDriver(user.userId);
     }
 
+    @Get("me/earnings")
+    @Roles(UserRole.DRIVER)
+    getMyEarnings(@CurrentUser() user: AuthUser) {
+        return this.driversService.getMyEarnings(user.userId);
+    }
+
 
     @Get("me/status")
     @Roles(UserRole.DRIVER)

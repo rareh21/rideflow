@@ -34,6 +34,59 @@ export type UpdatePreferencesPayload = Partial<
     >
 >;
 
+export type AdminUser = {
+    id: string;
+    name: string;
+    email: string;
+    role: UserRole;
+    createdAt: string;
+    updatedAt: string;
+    riderTripsCount: number;
+    driver: {
+        id: string;
+        status: "OFFLINE" | "AVAILABLE" | "BUSY";
+        licenseNumber: string | null;
+        vehicle: {
+            make: string;
+            model: string;
+            year: number;
+            plateNumber: string;
+        } | null;
+    } | null;
+    driverApplication: {
+        id: string;
+        status: "PENDING" | "APPROVED" | "REJECTED";
+    } | null;
+};
+
+export type AdminUsersResponse = {
+    items: AdminUser[];
+    meta: {
+        total: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+        hasPreviousPage: boolean;
+        hasNextPage: boolean;
+    };
+};
+
+export function getAdminUsers(params: {
+    page?: number;
+    limit?: number;
+    role?: UserRole;
+    search?: string;
+} = {}) {
+    const query = new URLSearchParams();
+    if (params.page) query.set("page", String(params.page));
+    if (params.limit) query.set("limit", String(params.limit));
+    if (params.role) query.set("role", params.role);
+    if (params.search?.trim()) query.set("search", params.search.trim());
+
+    const qs = query.toString();
+    return api<AdminUsersResponse>(`/users${qs ? `?${qs}` : ""}`);
+}
+
 export function getUserProfile() {
     return api<UserProfile>("/users/me");
 }

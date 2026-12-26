@@ -10,6 +10,7 @@ describe('DriversService', () => {
         user: any;
         driver: any;
         driverApplication: any;
+        ride: any;
         $transaction: any;
     };
 
@@ -32,6 +33,9 @@ describe('DriversService', () => {
                 findMany: jest.fn(),
                 create: jest.fn(),
                 update: jest.fn(),
+            },
+            ride: {
+                findMany: jest.fn(),
             },
             $transaction: jest.fn((callback) => callback(prisma)),
         };
@@ -287,6 +291,83 @@ describe('DriversService', () => {
             await expect(
                 service.updateStatus('u-1', DriverStatus.BUSY),
             ).rejects.toThrow(BadRequestException);
+        });
+    });
+
+    describe('getMyEarnings', () => {
+        it('throws NotFoundException when driver profile does not exist', async () => {
+            prisma.driver.findUnique.mockResolvedValue(null);
+
+            await expect(service.getMyEarnings('missing-user')).rejects.toThrow(
+                NotFoundException,
+            );
+        });
+
+        it('aggregates fares, tips, today/week totals, and payment breakdown cleanly', async () => {
+            prisma.driver.findUnique.mockResolvedValue({ id: 'd-1' });
+            const today = new Date();
+            const threeDaysAgo = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000);
+            const twentyDaysAgo = new Date(today.getTime() - 20 * 24 * 60 * 60 * 1000);
+
+            prisma.ride.findMany.mockResolvedValue([
+                {
+                    id: 'r-1',
+                    rideType: 'GO',
+                    estimatedFare: '200',
+                    estimatedDistanceKm: '6.2',
+                    estimatedDurationMinutes: 18,
+                    paymentMethod: 'UPI',
+                    completedAt: today,
+                    updatedAt: today,
+                    pickupLocation: { label: 'Point A' },
+                    destinationLocation: { label: 'Point B' },
+                    payment: { amount: '200', tipAmount: '50', currency: 'INR', method: 'UPI', status: 'SUCCEEDED' },
+                },
+                {
+                    id: 'r-2',
+                    rideType: 'PLUS',
+                    estimatedFare: '300',
+                    estimatedDistanceKm: '9.0',
+                    estimatedDurationMinutes: 24,
+                    paymentMethod: 'CARD',
+                    completedAt: threeDaysAgo,
+                    updatedAt: threeDaysAgo,
+                    pickupLocation: { label: 'Point C' },
+                    destinationLocation: { label: 'Point D' },
+                    payment: { amount: '300', tipAmount: '0', currency: 'INR', method: 'CARD', status: 'SUCCEEDED' },
+                },
+                {
+                    id: 'r-3',
+                    rideType: 'XL',
+                    estimatedFare: '500',
+                    estimatedDistanceKm: '15.0',
+                    estimatedDurationMinutes: 35,
+                    paymentMethod: 'CASH',
+                    completedAt: twentyDaysAgo,
+                    updatedAt: twentyDaysAgo,
+                    pickupLocation: { label: 'Point E' },
+                    destinationLocation: { label: 'Point F' },
+                    payment: null,
+                },
+            ]);
+
+            const result = await service.getMyEarnings('u-1');
+
+            expect(result.totalTrips).toBe(3);
+            expect(result.totalFares).toBe(1000);
+            expect(result.totalTips).toBe(50);
+            expect(result.totalEarnings).toBe(1050);
+            expect(result.todayTrips).toBe(1);
+            expect(result.todayEarnings).toBe(250);
+            expect(result.weekTrips).toBe(2);
+            expect(result.weekEarnings).toBe(550);
+            expect(result.averagePerTrip).toBe(350);
+            expect(result.paymentBreakdown).toEqual({
+                UPI: 250,
+                CARD: 300,
+                CASH: 500,
+            });
+            expect(result.recentTrips).toHaveLength(3);
         });
     });
 });

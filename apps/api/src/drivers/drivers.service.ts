@@ -446,4 +446,132 @@ export class DriversService {
             },
         });
     }
+
+    async getMyEarnings(userId: string) {
+        const driver = await this.prisma.driver.findUnique({
+            where: { userId },
+            select: { id: true },
+        });
+
+        if (!driver) {
+            throw new NotFoundException("Driver profile not found");
+        }
+
+        const completedRides = await this.prisma.ride.findMany({
+            where: {
+                driverId: driver.id,
+                status: "COMPLETED",
+            },
+            orderBy: [
+                { completedAt: "desc" },
+                { updatedAt: "desc" },
+            ],
+            select: {
+                id: true,
+                rideType: true,
+                estimatedFare: true,
+                estimatedDistanceKm: true,
+                estimatedDurationMinutes: true,
+                paymentMethod: true,
+                completedAt: true,
+                updatedAt: true,
+                pickupLocation: {
+                    select: { label: true },
+                },
+                destinationLocation: {
+                    select: { label: true },
+                },
+                payment: {
+                    select: {
+                        amount: true,
+                        tipAmount: true,
+                        currency: true,
+                        method: true,
+                        status: true,
+                    },
+                },
+            },
+        });
+
+        const now = new Date();
+        const startOfToday = new Date(now);
+        startOfToday.setHours(0, 0, 0, 0);
+
+        const sevenDaysAgo = new Date(now);
+        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+        sevenDaysAgo.setHours(0, 0, 0, 0);
+
+        let totalFares = 0;
+        let totalTips = 0;
+        let todayEarnings = 0;
+        let todayTrips = 0;
+        let weekEarnings = 0;
+        let weekTrips = 0;
+
+        const paymentBreakdown = {
+            UPI: 0,
+            CARD: 0,
+            CASH: 0,
+        };
+
+        const trips = completedRides.map((ride) => {
+            const fare = Number(ride.payment?.amount ?? ride.estimatedFare ?? 0);
+            const tip = Number(ride.payment?.tipAmount ?? 0);
+            const total = roundCurrency(fare + tip);
+            const completedDate = ride.completedAt ?? ride.updatedAt;
+            const method = (ride.payment?.method ?? ride.paymentMethod ?? "UPI") as "UPI" | "CARD" | "CASH";
+
+            totalFares += fare;
+            totalTips += tip;
+            paymentBreakdown[method] = roundCurrency(paymentBreakdown[method] + total);
+
+            if (completedDate >= startOfToday) {
+                todayEarnings += total;
+                todayTrips += 1;
+            }
+            if (completedDate >= sevenDaysAgo) {
+                weekEarnings += total;
+                weekTrips += 1;
+            }
+
+            return {
+                rideId: ride.id,
+                rideType: ride.rideType,
+                pickupLabel: ride.pickupLocation.label,
+                destinationLabel: ride.destinationLocation.label,
+                distanceKm: Number(ride.estimatedDistanceKm),
+                durationMinutes: ride.estimatedDurationMinutes,
+                fare: roundCurrency(fare),
+                tipAmount: roundCurrency(tip),
+                total,
+                paymentMethod: method,
+                paymentStatus: ride.payment?.status ?? "SUCCEEDED",
+                completedAt: completedDate,
+            };
+        });
+
+        const totalTrips = trips.length;
+        const roundedFares = roundCurrency(totalFares);
+        const roundedTips = roundCurrency(totalTips);
+        const totalEarnings = roundCurrency(roundedFares + roundedTips);
+
+        return {
+            currency: "INR" as const,
+            totalTrips,
+            totalFares: roundedFares,
+            totalTips: roundedTips,
+            totalEarnings,
+            todayTrips,
+            todayEarnings: roundCurrency(todayEarnings),
+            weekTrips,
+            weekEarnings: roundCurrency(weekEarnings),
+            averagePerTrip: totalTrips > 0 ? roundCurrency(totalEarnings / totalTrips) : 0,
+            paymentBreakdown,
+            recentTrips: trips.slice(0, 20),
+        };
+    }
+}
+
+function roundCurrency(value: number): number {
+    return Math.round(value * 100) / 100;
 }
