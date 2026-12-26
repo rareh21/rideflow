@@ -77,7 +77,7 @@ export class GoogleRoutesProvider implements RoutingProvider {
                     },
                 },
                 travelMode: "DRIVE",
-                routingPreference: "TRAFFIC_AWARE",
+                routingPreference: "TRAFFIC_UNAWARE",
                 computeAlternativeRoutes: false,
                 units: "METRIC",
             };

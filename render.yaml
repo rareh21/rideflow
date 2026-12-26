@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: rideflow-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: .
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter api exec prisma generate && pnpm --filter api build
+    startCommand: pnpm --filter api exec prisma migrate deploy && pnpm --filter api start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: CORS_ORIGIN
+        value: https://rideflow.in,https://www.rideflow.in
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      # Optional: leave unset for zero-cost OpenStreetMap Nominatim + OSRM fallback
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
+      # Optional: leave unset for MockPaymentProvider (zero charges)
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
