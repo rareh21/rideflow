@@ -1,11 +1,15 @@
+import 'dotenv/config';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { getAllowedCorsOrigins } from './config/cors';
+import { validateRequiredEnv } from './config/env';
 
 async function bootstrap() {
-    const app = await NestFactory.create(AppModule);
+    validateRequiredEnv();
+    const app = await NestFactory.create(AppModule, { rawBody: true });
+    app.enableShutdownHooks();
     app.use(helmet());
     app.enableCors({
         origin: getAllowedCorsOrigins(),
