@@ -9,6 +9,7 @@ describe('AuthService', () => {
     let prisma: {
         user: any;
         refreshToken: any;
+        $transaction: jest.Mock;
     };
     let jwtService: {
         signAsync: jest.Mock;
@@ -22,8 +23,11 @@ describe('AuthService', () => {
                 create: jest.fn(),
             },
             refreshToken: {
+                findFirst: jest.fn(),
+                create: jest.fn(),
                 deleteMany: jest.fn(),
             },
+            $transaction: jest.fn((cb: any) => cb(prisma)),
         };
 
         jwtService = {
@@ -95,6 +99,84 @@ describe('AuthService', () => {
             await expect(service.getCurrentUser('missing-user')).rejects.toThrow(
                 UnauthorizedException,
             );
+        });
+    });
+
+    describe('refresh', () => {
+        it('rotates a valid refresh token and returns fresh access + refresh tokens', async () => {
+            const future = new Date(Date.now() + 60_000);
+            prisma.refreshToken.findFirst.mockResolvedValue({
+                id: 'rt-1',
+                userId: 'u-123',
+                tokenHash: 'hash',
+                expiresAt: future,
+                user: {
+                    id: 'u-123',
+                    name: 'Alex Rivera',
+                    email: 'alex@example.com',
+                    role: 'RIDER',
+                },
+            });
+            prisma.refreshToken.deleteMany.mockResolvedValue({ count: 1 });
+            prisma.refreshToken.create.mockResolvedValue({ id: 'rt-2' });
+            jwtService.signAsync.mockResolvedValue('fresh-access-jwt');
+
+            const result = await service.refresh('raw-refresh-token');
+
+            expect(result.accessToken).toBe('fresh-access-jwt');
+            expect(result.refreshToken).toBeTruthy();
+            expect(result.refreshToken).not.toBe('raw-refresh-token');
+            expect(result.user.id).toBe('u-123');
+            expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({ where: { id: 'rt-1' } });
+            expect(prisma.refreshToken.create).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    data: expect.objectContaining({
+                        userId: 'u-123',
+                        tokenHash: expect.any(String),
+                        expiresAt: expect.any(Date),
+                    }),
+                }),
+            );
+        });
+
+        it('rejects unknown refresh tokens', async () => {
+            prisma.refreshToken.findFirst.mockResolvedValue(null);
+
+            await expect(service.refresh('unknown-token')).rejects.toThrow(
+                UnauthorizedException,
+            );
+        });
+
+        it('deletes and rejects expired refresh tokens', async () => {
+            prisma.refreshToken.findFirst.mockResolvedValue({
+                id: 'rt-expired',
+                userId: 'u-123',
+                expiresAt: new Date(Date.now() - 1_000),
+                user: { id: 'u-123', name: 'Alex', email: 'alex@example.com', role: 'RIDER' },
+            });
+            prisma.refreshToken.deleteMany.mockResolvedValue({ count: 1 });
+
+            await expect(service.refresh('expired-token')).rejects.toThrow(
+                UnauthorizedException,
+            );
+            expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
+                where: { id: 'rt-expired' },
+            });
+        });
+
+        it('rejects replayed refresh token during concurrent rotation race', async () => {
+            prisma.refreshToken.findFirst.mockResolvedValue({
+                id: 'rt-race',
+                userId: 'u-123',
+                expiresAt: new Date(Date.now() + 60_000),
+                user: { id: 'u-123', name: 'Alex', email: 'alex@example.com', role: 'RIDER' },
+            });
+            prisma.refreshToken.deleteMany.mockResolvedValue({ count: 0 });
+
+            await expect(service.refresh('replayed-token')).rejects.toThrow(
+                UnauthorizedException,
+            );
+            expect(prisma.refreshToken.create).not.toHaveBeenCalled();
         });
     });
 });

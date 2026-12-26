@@ -21,6 +21,7 @@ export type AuthenticatedUser = {
 
 type LoginResult = {
     accessToken: string;
+    refreshToken?: string;
     user: {
         id: string;
         name: string;
@@ -55,10 +56,10 @@ export function AuthProvider({
         useState(true);
 
     const refreshUser = useCallback(async () => {
-        const token =
-            sessionStorage.getItem("accessToken");
+        const token = sessionStorage.getItem("accessToken");
+        const refreshToken = sessionStorage.getItem("refreshToken");
 
-        if (!token) {
+        if (!token && !refreshToken) {
             setUser(null);
             return;
         }
@@ -79,9 +80,8 @@ export function AuthProvider({
                 role: currentUser.user.role,
             });
         } catch {
-            sessionStorage.removeItem(
-                "accessToken"
-            );
+            sessionStorage.removeItem("accessToken");
+            sessionStorage.removeItem("refreshToken");
             setUser(null);
         }
     }, []);
@@ -107,6 +107,12 @@ export function AuthProvider({
                 "accessToken",
                 result.accessToken
             );
+            if (result.refreshToken) {
+                sessionStorage.setItem(
+                    "refreshToken",
+                    result.refreshToken
+                );
+            }
 
             setUser({
                 userId: result.user.id,
@@ -122,9 +128,8 @@ export function AuthProvider({
         try {
             await logoutApi();
         } finally {
-            sessionStorage.removeItem(
-                "accessToken"
-            );
+            sessionStorage.removeItem("accessToken");
+            sessionStorage.removeItem("refreshToken");
 
             setUser(null);
         }

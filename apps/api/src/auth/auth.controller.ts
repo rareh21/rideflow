@@ -3,6 +3,7 @@ import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
 import { RegisterDto } from "./dto/register.dto";
 import { LoginDto } from "./dto/login.dto";
+import { RefreshTokenDto } from "./dto/refresh-token.dto";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import type { AuthUser } from "./types/auth-user.type";
 import { CurrentUser } from "./decorators/current-user.decorator";
@@ -24,6 +25,12 @@ export class AuthController {
     @Post("login")
     login(@Body() dto: LoginDto) {
         return this.authService.login(dto);
+    }
+
+    @Throttle({ default: { limit: 20, ttl: 60_000 } })
+    @Post("refresh")
+    refresh(@Body() dto: RefreshTokenDto) {
+        return this.authService.refresh(dto.refreshToken);
     }
 
 

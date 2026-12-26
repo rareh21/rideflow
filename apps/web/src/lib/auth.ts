@@ -61,5 +61,6 @@ export async function logout() {
   } finally {
     // Always clear the client session, even if the API request fails.
     sessionStorage.removeItem("accessToken");
+    sessionStorage.removeItem("refreshToken");
   }
 }
