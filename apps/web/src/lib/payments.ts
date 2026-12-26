@@ -123,3 +123,12 @@ export async function addRideTip(rideId: string, amount: number): Promise<Paymen
         body: JSON.stringify({ amount }),
     });
 }
+/**
+ * Creates or retrieves a Stripe PaymentIntent for a ride.
+ * Returns clientSecret for confirming via Stripe Elements or Apple Pay.
+ */
+export async function createRidePaymentIntent(rideId: string): Promise<Payment & { clientSecret?: string }> {
+    return api<Payment & { clientSecret?: string }>(`/payments/ride/${rideId}/intent`, {
+        method: "POST",
+    });
+}

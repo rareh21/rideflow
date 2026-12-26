@@ -95,6 +95,18 @@ export class PaymentController {
         );
     }
 
+    @Post("ride/:rideId/intent")
+    @Roles(UserRole.RIDER)
+    createPaymentIntent(
+        @Param("rideId") rideId: string,
+        @CurrentUser() user: AuthUser,
+    ) {
+        return this.paymentService.createPaymentIntent(
+            rideId,
+            user.userId,
+        );
+    }
+
     @Post("ride/:rideId/tip")
     @Roles(UserRole.RIDER)
     addTipForRide(

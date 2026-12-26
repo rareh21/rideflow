@@ -3,6 +3,7 @@ import {
     ForbiddenException,
     Inject,
     Injectable,
+    Logger,
     NotFoundException,
     Optional,
     forwardRef,
@@ -26,6 +27,7 @@ export type SanitizedPayment = {
     method: PaymentMethod;
     status: PaymentStatus;
     provider?: string | null;
+    clientSecret?: string | null;
     failureReason?: string | null;
     createdAt: Date;
     updatedAt: Date;
@@ -33,6 +35,8 @@ export type SanitizedPayment = {
 
 @Injectable()
 export class PaymentService {
+    private readonly logger = new Logger(PaymentService.name);
+
     constructor(
         private readonly prisma: PrismaService,
         @Inject(PAYMENT_PROVIDER)
@@ -350,6 +354,151 @@ export class PaymentService {
             }
             this.ridesGateway.emitToUser(
                 authenticatedUserId,
+                "payment:updated",
+                sanitized,
+            );
+        }
+
+        return sanitized;
+    }
+
+    /**
+     * Creates or retrieves a Stripe PaymentIntent for a ride.
+     * Returns clientSecret for client-side confirmation via Stripe Elements / Apple Pay.
+     */
+    async createPaymentIntent(
+        rideId: string,
+        authenticatedUserId: string,
+    ): Promise<SanitizedPayment & { clientSecret?: string }> {
+        const ride = await this.prisma.ride.findUnique({
+            where: { id: rideId },
+        });
+
+        if (!ride) {
+            throw new NotFoundException("Ride not found");
+        }
+
+        if (ride.riderId !== authenticatedUserId) {
+            throw new ForbiddenException("You can only create payment intent for your own ride");
+        }
+
+        const amount = Number(ride.estimatedFare);
+        if (!amount || amount <= 0) {
+            throw new BadRequestException("Ride does not have a valid estimated fare");
+        }
+
+        let payment = await this.prisma.payment.findUnique({
+            where: { rideId },
+        });
+
+        if (!payment) {
+            payment = await this.prisma.payment.create({
+                data: {
+                    rideId: ride.id,
+                    userId: authenticatedUserId,
+                    amount: ride.estimatedFare,
+                    currency: "INR",
+                    method: ride.paymentMethod ?? PaymentMethod.CARD,
+                    status: PaymentStatus.PENDING,
+                    provider: this.paymentProvider.providerName,
+                },
+            });
+        }
+
+        const providerResult = await this.paymentProvider.createPayment({
+            paymentId: payment.id,
+            amount,
+            currency: "INR",
+            method: payment.method,
+            metadata: {
+                rideId: ride.id,
+                userId: authenticatedUserId,
+            },
+        });
+
+        const updated = await this.prisma.payment.update({
+            where: { id: payment.id },
+            data: {
+                provider: providerResult.provider,
+                providerPaymentId: providerResult.providerPaymentId,
+                status: providerResult.status,
+                failureReason: providerResult.failureReason ?? null,
+            },
+        });
+
+        return {
+            ...this.sanitizePayment(updated),
+            clientSecret: providerResult.clientSecret,
+        };
+    }
+
+    /**
+     * Reconciles a successful Stripe payment from a webhook event.
+     */
+    async handleWebhookPaymentSucceeded(providerPaymentId: string): Promise<SanitizedPayment | null> {
+        const payment = await this.prisma.payment.findFirst({
+            where: { providerPaymentId },
+        });
+
+        if (!payment) {
+            this.logger.warn(`No payment found for providerPaymentId ${providerPaymentId}`);
+            return null;
+        }
+
+        if (payment.status === PaymentStatus.SUCCEEDED) {
+            return this.sanitizePayment(payment);
+        }
+
+        const updated = await this.prisma.payment.update({
+            where: { id: payment.id },
+            data: {
+                status: PaymentStatus.SUCCEEDED,
+                failureReason: null,
+            },
+        });
+
+        const sanitized = this.sanitizePayment(updated);
+
+        if (this.ridesGateway) {
+            this.ridesGateway.emitToUser(
+                payment.userId,
+                "payment:updated",
+                sanitized,
+            );
+        }
+
+        return sanitized;
+    }
+
+    /**
+     * Reconciles a failed Stripe payment from a webhook event.
+     */
+    async handleWebhookPaymentFailed(
+        providerPaymentId: string,
+        failureReason?: string,
+    ): Promise<SanitizedPayment | null> {
+        const payment = await this.prisma.payment.findFirst({
+            where: { providerPaymentId },
+        });
+
+        if (!payment) {
+            this.logger.warn(`No payment found for providerPaymentId ${providerPaymentId}`);
+            return null;
+        }
+
+        const updated = await this.prisma.payment.update({
+            where: { id: payment.id },
+            data: {
+                status: PaymentStatus.FAILED,
+                failureReason: failureReason ?? "Payment failed on Stripe",
+            },
+        });
+
+        const sanitized = this.sanitizePayment(updated);
+
+        if (this.ridesGateway) {
+            this.ridesGateway.emitToUser(
+                payment.userId,
                 "payment:updated",
                 sanitized,
             );

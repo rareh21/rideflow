@@ -5,12 +5,14 @@ export interface PaymentProviderInput {
     amount: number;
     currency: string;
     method: PaymentMethod;
+    metadata?: Record<string, string>;
 }
 
 export interface PaymentProviderResult {
     provider: string;
     providerPaymentId: string;
     status: PaymentStatus;
+    clientSecret?: string;
     failureReason?: string;
 }
 
@@ -40,6 +42,14 @@ export interface PaymentProvider {
     ): Promise<PaymentProviderResult>;
     getPaymentStatus?(
         providerPaymentId: string,
+    ): Promise<PaymentProviderResult>;
+    capturePayment?(
+        providerPaymentId: string,
+        amount?: number,
+    ): Promise<PaymentProviderResult>;
+    cancelPayment?(
+        providerPaymentId: string,
+        reason?: string,
     ): Promise<PaymentProviderResult>;
     refundPayment(
         input: RefundProviderInput,
