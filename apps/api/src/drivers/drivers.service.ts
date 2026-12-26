@@ -447,6 +447,49 @@ export class DriversService {
         });
     }
 
+    async updateStatusByAdmin(
+        driverId: string,
+        requestedStatus: DriverStatus,
+    ) {
+        if (requestedStatus === DriverStatus.BUSY) {
+            throw new BadRequestException(
+                "Admins cannot manually set a driver to BUSY.",
+            );
+        }
+
+        const driver = await this.prisma.driver.findUnique({
+            where: { id: driverId },
+        });
+
+        if (!driver) {
+            throw new NotFoundException("Driver not found");
+        }
+
+        if (driver.status === requestedStatus) {
+            return {
+                id: driver.id,
+                status: driver.status,
+                updatedAt: driver.updatedAt,
+            };
+        }
+
+        if (driver.status === DriverStatus.BUSY) {
+            throw new BadRequestException(
+                "Cannot change status while driver has an active ride. Cancel or complete the ride first.",
+            );
+        }
+
+        return this.prisma.driver.update({
+            where: { id: driver.id },
+            data: { status: requestedStatus },
+            select: {
+                id: true,
+                status: true,
+                updatedAt: true,
+            },
+        });
+    }
+
     async getMyEarnings(userId: string) {
         const driver = await this.prisma.driver.findUnique({
             where: { userId },

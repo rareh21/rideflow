@@ -294,6 +294,57 @@ describe('DriversService', () => {
         });
     });
 
+    describe('updateStatusByAdmin', () => {
+        it('forces an AVAILABLE driver OFFLINE', async () => {
+            prisma.driver.findUnique.mockResolvedValue({
+                id: 'd-1',
+                status: DriverStatus.AVAILABLE,
+                updatedAt: new Date(),
+            });
+            prisma.driver.update.mockResolvedValue({
+                id: 'd-1',
+                status: DriverStatus.OFFLINE,
+                updatedAt: new Date(),
+            });
+
+            const result = await service.updateStatusByAdmin('d-1', DriverStatus.OFFLINE);
+
+            expect(result.status).toBe(DriverStatus.OFFLINE);
+            expect(prisma.driver.update).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    where: { id: 'd-1' },
+                    data: { status: DriverStatus.OFFLINE },
+                }),
+            );
+        });
+
+        it('rejects setting a driver directly to BUSY', async () => {
+            await expect(
+                service.updateStatusByAdmin('d-1', DriverStatus.BUSY),
+            ).rejects.toThrow(BadRequestException);
+        });
+
+        it('rejects forcing a BUSY driver OFFLINE', async () => {
+            prisma.driver.findUnique.mockResolvedValue({
+                id: 'd-1',
+                status: DriverStatus.BUSY,
+                updatedAt: new Date(),
+            });
+
+            await expect(
+                service.updateStatusByAdmin('d-1', DriverStatus.OFFLINE),
+            ).rejects.toThrow(BadRequestException);
+        });
+
+        it('throws NotFoundException when driver does not exist', async () => {
+            prisma.driver.findUnique.mockResolvedValue(null);
+
+            await expect(
+                service.updateStatusByAdmin('missing-driver', DriverStatus.OFFLINE),
+            ).rejects.toThrow(NotFoundException);
+        });
+    });
+
     describe('getMyEarnings', () => {
         it('throws NotFoundException when driver profile does not exist', async () => {
             prisma.driver.findUnique.mockResolvedValue(null);

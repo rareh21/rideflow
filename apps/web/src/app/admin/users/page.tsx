@@ -6,16 +6,21 @@ import {
     AlertCircle,
     ArrowLeft,
     Car,
+    CheckCircle2,
     ChevronLeft,
     ChevronRight,
+    Loader2,
+    Power,
     RefreshCw,
     Search,
     ShieldCheck,
     UserCheck,
     Users,
+    X,
 } from "lucide-react";
 
 import { getAdminUsers, type AdminUser } from "@/lib/users";
+import { updateDriverStatusByAdmin } from "@/lib/drivers";
 import type { UserRole } from "@/types/auth";
 import { Button } from "@/components/ui/button";
 
@@ -51,6 +56,46 @@ export default function AdminUsersPage() {
     const [loading, setLoading] = useState(true);
     const [refreshTick, setRefreshTick] = useState(0);
     const [error, setError] = useState<string | null>(null);
+    const [updatingDriverId, setUpdatingDriverId] = useState<string | null>(null);
+    const [actionMessage, setActionMessage] = useState<{
+        type: "success" | "error";
+        text: string;
+    } | null>(null);
+
+    async function handleToggleDriverStatus(
+        user: AdminUser,
+        nextStatus: "OFFLINE" | "AVAILABLE",
+    ) {
+        if (!user.driver) return;
+
+        try {
+            setUpdatingDriverId(user.driver.id);
+            setActionMessage(null);
+            await updateDriverStatusByAdmin(user.driver.id, nextStatus);
+
+            setUsers((prev) =>
+                prev.map((item) =>
+                    item.id === user.id && item.driver
+                        ? { ...item, driver: { ...item.driver, status: nextStatus } }
+                        : item,
+                ),
+            );
+            setActionMessage({
+                type: "success",
+                text: `${user.name} is now ${nextStatus}.`,
+            });
+        } catch (err) {
+            setActionMessage({
+                type: "error",
+                text:
+                    err instanceof Error
+                        ? err.message
+                        : "Unable to update driver status.",
+            });
+        } finally {
+            setUpdatingDriverId(null);
+        }
+    }
 
     const refresh = useCallback(() => {
         setLoading(true);
@@ -182,6 +227,35 @@ export default function AdminUsersPage() {
                         </p>
                     </div>
                 </section>
+
+                {/* Action Feedback */}
+                {actionMessage && (
+                    <div
+                        role={actionMessage.type === "error" ? "alert" : "status"}
+                        className={`mt-5 flex items-center justify-between gap-3 rounded-2xl border p-4 text-sm font-medium ${
+                            actionMessage.type === "success"
+                                ? "border-[var(--rf-green)]/40 bg-[var(--rf-green)]/10 text-[var(--rf-green-dark)]"
+                                : "border-red-200 bg-red-50 text-red-700"
+                        }`}
+                    >
+                        <div className="flex items-center gap-2">
+                            {actionMessage.type === "success" ? (
+                                <CheckCircle2 size={18} className="shrink-0" />
+                            ) : (
+                                <AlertCircle size={18} className="shrink-0" />
+                            )}
+                            <span>{actionMessage.text}</span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setActionMessage(null)}
+                            aria-label="Dismiss message"
+                            className="rounded-full p-1 hover:bg-black/5"
+                        >
+                            <X size={16} />
+                        </button>
+                    </div>
+                )}
 
                 {/* Filters */}
                 <section className="mt-6 space-y-4 rounded-3xl border border-[var(--rf-border)] bg-[var(--rf-surface)] p-5 shadow-sm">
@@ -335,13 +409,55 @@ export default function AdminUsersPage() {
                                         </div>
                                     </div>
 
-                                    {user.driverApplication?.status === "PENDING" && (
-                                        <Link href="/admin/driver-applications" className="shrink-0">
-                                            <Button variant="secondary" className="min-h-9 px-3 text-xs">
-                                                Review Application
+                                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                        {user.driver && user.driver.status === "AVAILABLE" && (
+                                            <Button
+                                                variant="danger"
+                                                disabled={updatingDriverId === user.driver.id}
+                                                onClick={() => void handleToggleDriverStatus(user, "OFFLINE")}
+                                                className="min-h-9 px-3 text-xs"
+                                            >
+                                                {updatingDriverId === user.driver.id ? (
+                                                    <Loader2 size={14} className="animate-spin" />
+                                                ) : (
+                                                    <Power size={14} />
+                                                )}
+                                                Force Offline
                                             </Button>
-                                        </Link>
-                                    )}
+                                        )}
+
+                                        {user.driver && user.driver.status === "OFFLINE" && (
+                                            <Button
+                                                variant="secondary"
+                                                disabled={updatingDriverId === user.driver.id}
+                                                onClick={() => void handleToggleDriverStatus(user, "AVAILABLE")}
+                                                className="min-h-9 px-3 text-xs"
+                                            >
+                                                {updatingDriverId === user.driver.id ? (
+                                                    <Loader2 size={14} className="animate-spin" />
+                                                ) : (
+                                                    <Power size={14} />
+                                                )}
+                                                Set Available
+                                            </Button>
+                                        )}
+
+                                        {user.driver && user.driver.status === "BUSY" && (
+                                            <Link href="/admin/rides">
+                                                <Button variant="secondary" className="min-h-9 px-3 text-xs">
+                                                    Active Ride
+                                                </Button>
+                                            </Link>
+                                        )}
+
+                                        {user.driverApplication?.status === "PENDING" && (
+                                            <Link href="/admin/driver-applications">
+                                                <Button variant="secondary" className="min-h-9 px-3 text-xs">
+                                                    Review Application
+                                                </Button>
+                                            </Link>
+                                        )}
+                                    </div>
                                 </div>
                             </article>
                         ))}

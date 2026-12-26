@@ -124,4 +124,16 @@ export class DriversController {
             dto.status,
         );
     }
+
+    @Patch(":id/status")
+    @Roles(UserRole.ADMIN)
+    updateDriverStatusByAdmin(
+        @Param("id") driverId: string,
+        @Body() dto: UpdateDriverStatusDto,
+    ) {
+        return this.driversService.updateStatusByAdmin(
+            driverId,
+            dto.status,
+        );
+    }
 }

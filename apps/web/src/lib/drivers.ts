@@ -92,6 +92,20 @@ export async function getDriverEarnings() {
     return api<DriverEarningsSummary>("/drivers/me/earnings");
 }
 
+export async function updateDriverStatusByAdmin(
+    driverId: string,
+    status: "OFFLINE" | "AVAILABLE",
+) {
+    return api<{
+        id: string;
+        status: DriverStatus;
+        updatedAt: string;
+    }>(`/drivers/${driverId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+    });
+}
+
 export async function getDriverApplications() {
     return api<AdminDriverApplication[]>("/drivers/applications");
 }
