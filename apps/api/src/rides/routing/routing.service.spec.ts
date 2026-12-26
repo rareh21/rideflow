@@ -1,23 +1,11 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import {
-    InternalServerErrorException,
-    BadGatewayException,
-} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
 import { GoogleRoutesProvider } from "./google-routes.provider";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 const MOCK_API_KEY = "test-google-api-key";
 
-/** Build a minimal Response-like object that fetch would return. */
-function makeResponse(
-    body: unknown,
-    status = 200,
-): Response {
+function makeResponse(body: unknown, status = 200): Response {
     return {
         ok: status >= 200 && status < 300,
         status,
@@ -25,16 +13,16 @@ function makeResponse(
     } as unknown as Response;
 }
 
-function buildConfigStub(apiKey: string | undefined) {
+function buildConfigStub(apiKey: string | null) {
     return {
         get: jest.fn((key: string) =>
-            key === "GOOGLE_MAPS_API_KEY" ? apiKey : undefined,
+            key === "GOOGLE_MAPS_API_KEY" ? (apiKey ?? undefined) : undefined,
         ),
     };
 }
 
 async function buildProvider(
-    apiKey: string | undefined = MOCK_API_KEY,
+    apiKey: string | null = MOCK_API_KEY,
 ): Promise<GoogleRoutesProvider> {
     const module: TestingModule = await Test.createTestingModule({
         providers: [
@@ -49,10 +37,6 @@ async function buildProvider(
 const ORIGIN = { latitude: 17.47, longitude: 78.35 };
 const DEST = { latitude: 17.4512, longitude: 78.3858 };
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
 describe("GoogleRoutesProvider", () => {
     let fetchSpy: jest.SpyInstance;
 
@@ -66,17 +50,18 @@ describe("GoogleRoutesProvider", () => {
 
     // ---- Missing API key ---------------------------------------------------
 
-    it("throws InternalServerErrorException when GOOGLE_MAPS_API_KEY is missing", async () => {
-        const provider = await buildProvider(undefined);
+    it("returns calculated fallback route when GOOGLE_MAPS_API_KEY is missing", async () => {
+        const provider = await buildProvider(null);
 
-        await expect(
-            provider.getRoute(ORIGIN, DEST),
-        ).rejects.toThrow(InternalServerErrorException);
+        const result = await provider.getRoute(ORIGIN, DEST);
 
+        expect(result.distanceKm).toBeGreaterThanOrEqual(0.5);
+        expect(result.durationMinutes).toBeGreaterThanOrEqual(1);
+        expect(result.encodedPolyline).toBeUndefined();
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    // ---- Successful response -----------------------------------------------
+    // ---- Strategy 1: Google Routes API v2 ----------------------------------
 
     it("returns correct distanceKm from distanceMeters", async () => {
         const provider = await buildProvider();
@@ -95,7 +80,6 @@ describe("GoogleRoutesProvider", () => {
 
         const result = await provider.getRoute(ORIGIN, DEST);
 
-        // 14800 / 1000 = 14.8
         expect(result.distanceKm).toBe(14.8);
     });
 
@@ -107,7 +91,6 @@ describe("GoogleRoutesProvider", () => {
                 routes: [
                     {
                         distanceMeters: 5000,
-                        // 1921 / 60 = 32.016... → ceil = 33
                         duration: "1921s",
                         polyline: { encodedPolyline: "xyz" },
                     },
@@ -128,7 +111,7 @@ describe("GoogleRoutesProvider", () => {
                 routes: [
                     {
                         distanceMeters: 100,
-                        duration: "30s",   // 30/60 = 0.5 → ceil = 1 → max(1,1) = 1
+                        duration: "30s",
                         polyline: { encodedPolyline: "short" },
                     },
                 ],
@@ -169,7 +152,6 @@ describe("GoogleRoutesProvider", () => {
                     {
                         distanceMeters: 8000,
                         duration: "600s",
-                        // no polyline field
                     },
                 ],
             }),
@@ -180,106 +162,94 @@ describe("GoogleRoutesProvider", () => {
         expect(result.encodedPolyline).toBeUndefined();
     });
 
-    // ---- Provider failures -------------------------------------------------
+    // ---- Fallback chain ----------------------------------------------------
 
-    it("throws BadGatewayException on HTTP 4xx from Google", async () => {
+    it("falls back to legacy Google Directions API when Routes v2 fails", async () => {
         const provider = await buildProvider();
 
-        fetchSpy.mockResolvedValue(makeResponse({ error: "bad request" }, 400));
+        fetchSpy
+            .mockResolvedValueOnce(makeResponse({ error: "unavailable" }, 503))
+            .mockResolvedValueOnce(
+                makeResponse({
+                    status: "OK",
+                    routes: [
+                        {
+                            overview_polyline: { points: "legacy_poly" },
+                            legs: [
+                                {
+                                    distance: { value: 6200 },
+                                    duration: { value: 910 },
+                                },
+                            ],
+                        },
+                    ],
+                }),
+            );
 
-        await expect(
-            provider.getRoute(ORIGIN, DEST),
-        ).rejects.toThrow(BadGatewayException);
+        const result = await provider.getRoute(ORIGIN, DEST);
+
+        expect(result).toEqual({
+            distanceKm: 6.2,
+            durationMinutes: 16,
+            encodedPolyline: "legacy_poly",
+        });
     });
 
-    it("throws BadGatewayException on HTTP 5xx from Google", async () => {
+    it("falls back to OSRM when both Google APIs fail", async () => {
         const provider = await buildProvider();
 
-        fetchSpy.mockResolvedValue(makeResponse({ error: "server error" }, 503));
+        fetchSpy
+            .mockResolvedValueOnce(makeResponse({ error: "bad request" }, 400))
+            .mockResolvedValueOnce(makeResponse({ status: "REQUEST_DENIED" }, 200))
+            .mockResolvedValueOnce(
+                makeResponse({
+                    code: "Ok",
+                    routes: [
+                        {
+                            distance: 7400,
+                            duration: 840,
+                            geometry: "osrm_poly",
+                        },
+                    ],
+                }),
+            );
 
-        await expect(
-            provider.getRoute(ORIGIN, DEST),
-        ).rejects.toThrow(BadGatewayException);
+        const result = await provider.getRoute(ORIGIN, DEST);
+
+        expect(result).toEqual({
+            distanceKm: 7.4,
+            durationMinutes: 14,
+            encodedPolyline: "osrm_poly",
+        });
     });
 
-    it("throws BadGatewayException when routes array is empty (no route found)", async () => {
+    it("falls back to calculated haversine route when all external providers fail or return invalid payloads", async () => {
         const provider = await buildProvider();
 
-        fetchSpy.mockResolvedValue(makeResponse({ routes: [] }));
+        fetchSpy
+            .mockResolvedValueOnce(makeResponse({ routes: [{ distanceMeters: 5000, duration: "NOT_A_NUMBER" }] }))
+            .mockResolvedValueOnce(makeResponse({ status: "ZERO_RESULTS" }))
+            .mockRejectedValueOnce(new Error("ECONNREFUSED"));
 
-        await expect(
-            provider.getRoute(ORIGIN, DEST),
-        ).rejects.toThrow(BadGatewayException);
+        const result = await provider.getRoute(ORIGIN, DEST);
+
+        expect(result.distanceKm).toBeGreaterThanOrEqual(0.5);
+        expect(result.durationMinutes).toBeGreaterThanOrEqual(1);
+        expect(result.encodedPolyline).toBeUndefined();
     });
 
-    it("throws BadGatewayException when routes key is absent", async () => {
-        const provider = await buildProvider();
-
-        fetchSpy.mockResolvedValue(makeResponse({}));
-
-        await expect(
-            provider.getRoute(ORIGIN, DEST),
-        ).rejects.toThrow(BadGatewayException);
-    });
-
-    it("throws InternalServerErrorException when distanceMeters is missing", async () => {
-        const provider = await buildProvider();
-
-        fetchSpy.mockResolvedValue(
-            makeResponse({
-                routes: [{ duration: "600s" }], // missing distanceMeters
-            }),
-        );
-
-        await expect(
-            provider.getRoute(ORIGIN, DEST),
-        ).rejects.toThrow(InternalServerErrorException);
-    });
-
-    it("throws InternalServerErrorException when duration is missing", async () => {
-        const provider = await buildProvider();
-
-        fetchSpy.mockResolvedValue(
-            makeResponse({
-                routes: [{ distanceMeters: 5000 }], // missing duration
-            }),
-        );
-
-        await expect(
-            provider.getRoute(ORIGIN, DEST),
-        ).rejects.toThrow(InternalServerErrorException);
-    });
-
-    it("throws InternalServerErrorException when duration is not parseable", async () => {
-        const provider = await buildProvider();
-
-        fetchSpy.mockResolvedValue(
-            makeResponse({
-                routes: [
-                    {
-                        distanceMeters: 5000,
-                        duration: "NOT_A_NUMBER",
-                    },
-                ],
-            }),
-        );
-
-        await expect(
-            provider.getRoute(ORIGIN, DEST),
-        ).rejects.toThrow(InternalServerErrorException);
-    });
-
-    it("throws BadGatewayException on network failure", async () => {
+    it("falls back cleanly when fetch rejects on network failure", async () => {
         const provider = await buildProvider();
 
         fetchSpy.mockRejectedValue(new Error("ECONNREFUSED"));
 
-        await expect(
-            provider.getRoute(ORIGIN, DEST),
-        ).rejects.toThrow(BadGatewayException);
+        const result = await provider.getRoute(ORIGIN, DEST);
+
+        expect(result.distanceKm).toBeGreaterThanOrEqual(0.5);
+        expect(result.durationMinutes).toBeGreaterThanOrEqual(1);
     });
 
-    // ---- Field mask verification -------------------------------------------
+    // ---- Field mask & header verification ----------------------------------
 
     it("sends the required X-Goog-FieldMask header and never uses wildcard", async () => {
         const provider = await buildProvider();
@@ -309,7 +279,7 @@ describe("GoogleRoutesProvider", () => {
         expect(fieldMask).toContain("routes.polyline.encodedPolyline");
     });
 
-    it("does not include the API key in the request URL", async () => {
+    it("does not include the API key in the request URL for Routes v2", async () => {
         const provider = await buildProvider();
 
         fetchSpy.mockResolvedValue(
