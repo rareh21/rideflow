@@ -2,7 +2,7 @@
 
 > Full-stack, role-based ride-hailing platform built with **Next.js 16**, **NestJS 11**, **Prisma**, **PostgreSQL**, and **Socket.IO**.
 
-**[Live Demo: https://www.rideflow.in](https://www.rideflow.in)** · **[API Health: https://api.rideflow.in/health](https://api.rideflow.in/health)** · *(also accessible at `https://rideflow.in` → redirects to `www`)*
+**[Live Demo: https://www.rideflow.in](https://www.rideflow.in)** · **[API Health: https://api.rideflow.in/health](https://api.rideflow.in/health)** · **[System Design](docs/system-design-and-interview-guide.md)** · *(also accessible at `https://rideflow.in` → redirects to `www`)*
 
 > **Portfolio Demo Notice:** Payments and payouts operate in simulated/mock mode unless Stripe keys are configured. Please do not enter real passwords, personal details, or payment data on the public demo.
 
