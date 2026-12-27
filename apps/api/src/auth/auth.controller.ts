@@ -4,6 +4,8 @@ import { AuthService } from "./auth.service";
 import { RegisterDto } from "./dto/register.dto";
 import { LoginDto } from "./dto/login.dto";
 import { RefreshTokenDto } from "./dto/refresh-token.dto";
+import { ForgotPasswordDto } from "./dto/forgot-password.dto";
+import { ResetPasswordDto } from "./dto/reset-password.dto";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import type { AuthUser } from "./types/auth-user.type";
 import { CurrentUser } from "./decorators/current-user.decorator";
@@ -31,6 +33,18 @@ export class AuthController {
     @Post("refresh")
     refresh(@Body() dto: RefreshTokenDto) {
         return this.authService.refresh(dto.refreshToken);
+    }
+
+    @Throttle({ default: { limit: 5, ttl: 60_000 } })
+    @Post("forgot-password")
+    forgotPassword(@Body() dto: ForgotPasswordDto) {
+        return this.authService.requestPasswordReset(dto.email);
+    }
+
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
+    @Post("reset-password")
+    resetPassword(@Body() dto: ResetPasswordDto) {
+        return this.authService.resetPassword(dto.token, dto.password);
     }
 
 

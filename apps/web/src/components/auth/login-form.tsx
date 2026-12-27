@@ -58,7 +58,7 @@ export function LoginForm() {
             <div>
                 <div className="mb-2 flex items-center justify-between">
                     <label htmlFor="login-password" className="text-sm font-semibold">Password</label>
-                    <button type="button" className="text-xs font-semibold text-rf-green-dark hover:underline" onClick={() => setError("Password reset will be added in the next auth step.")}>Forgot password?</button>
+                    <Link href="/forgot-password" className="text-xs font-semibold text-rf-green-dark hover:underline">Forgot password?</Link>
                 </div>
                 <Input id="login-password" type="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={!!error} />
             </div>

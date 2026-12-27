@@ -1,4 +1,5 @@
 import {
+    BadRequestException,
     ConflictException,
     Injectable,
     UnauthorizedException,
@@ -22,6 +23,13 @@ export class AuthService {
 
     private hashRefreshToken(token: string): string {
         return createHash("sha256").update(token).digest("hex");
+    }
+
+    private getResetSecret(passwordHash: string): string {
+        const base = process.env.JWT_REFRESH_SECRET ?? process.env.JWT_ACCESS_SECRET ?? "";
+        return createHash("sha256")
+            .update(`${base}:${passwordHash}`)
+            .digest("hex");
     }
 
     private async issueRefreshToken(
@@ -213,6 +221,97 @@ export class AuthService {
         return {
             success: true,
             message: 'Logged out successfully',
+        };
+    }
+
+    async requestPasswordReset(email: string) {
+        const normalizedEmail = email.trim().toLowerCase();
+        const genericMessage =
+            "If an account exists for this email, a password reset link has been prepared.";
+
+        const user = await this.prisma.user.findFirst({
+            where: {
+                email: {
+                    equals: normalizedEmail,
+                    mode: "insensitive",
+                },
+            },
+            select: {
+                id: true,
+                passwordHash: true,
+            },
+        });
+
+        if (!user) {
+            return { message: genericMessage };
+        }
+
+        const resetToken = await this.jwtService.signAsync(
+            {
+                sub: user.id,
+                purpose: "password_reset",
+            },
+            {
+                secret: this.getResetSecret(user.passwordHash),
+                expiresIn: "15m",
+            },
+        );
+
+        const exposeDemoToken =
+            process.env.NODE_ENV !== "production" ||
+            process.env.ALLOW_DEMO_PASSWORD_RESET === "true";
+
+        return {
+            message: genericMessage,
+            ...(exposeDemoToken ? { resetToken } : {}),
+        };
+    }
+
+    async resetPassword(token: string, newPassword: string) {
+        const decoded = this.jwtService.decode(token) as
+            | { sub?: string; purpose?: string }
+            | null;
+
+        if (!decoded?.sub || decoded.purpose !== "password_reset") {
+            throw new BadRequestException("Invalid or expired password reset link");
+        }
+
+        const user = await this.prisma.user.findUnique({
+            where: { id: decoded.sub },
+            select: {
+                id: true,
+                passwordHash: true,
+            },
+        });
+
+        if (!user) {
+            throw new BadRequestException("Invalid or expired password reset link");
+        }
+
+        try {
+            await this.jwtService.verifyAsync(token, {
+                secret: this.getResetSecret(user.passwordHash),
+            });
+        } catch {
+            throw new BadRequestException("Invalid or expired password reset link");
+        }
+
+        const passwordHash = await bcrypt.hash(newPassword, 12);
+
+        await this.prisma.$transaction(async (tx) => {
+            await tx.user.update({
+                where: { id: user.id },
+                data: { passwordHash },
+            });
+
+            await tx.refreshToken.deleteMany({
+                where: { userId: user.id },
+            });
+        });
+
+        return {
+            success: true,
+            message: "Password has been reset. You can now sign in.",
         };
     }
 }
