@@ -191,7 +191,7 @@ export default function DriverAvailabilityPage() {
                     </h1>
 
                     <p className="mt-2 text-sm leading-6 text-[var(--rf-muted)]">
-                        Control when you're available to receive rides.
+                        Control when you&apos;re available to receive rides.
                     </p>
                 </header>
 

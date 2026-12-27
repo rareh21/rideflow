@@ -64,6 +64,22 @@ export function formatDistance(distanceKm: number): string {
     }
     return `${distanceKm.toFixed(1)} km away`;
 }
+
+/**
+ * Format a numeric or Prisma-Decimal-string distance in km to 1 decimal place (e.g. "9.8").
+ */
+export function formatDistanceKm(
+    value: number | string | null | undefined,
+): string {
+    if (value === null || value === undefined || value === "") {
+        return "—";
+    }
+    const num = typeof value === "number" ? value : Number(value);
+    if (!Number.isFinite(num)) {
+        return String(value);
+    }
+    return num.toFixed(1);
+}
 /**
  * Accessible to assigned rider or driver to fetch driver's latest location.
  * Returns null if no location has been uploaded for the driver yet.

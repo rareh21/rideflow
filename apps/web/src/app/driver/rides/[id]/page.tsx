@@ -32,6 +32,7 @@ import {
     updateRideStatus,
 } from "@/lib/rides";
 import { subscribeToRideUpdates } from "@/lib/ride-realtime";
+import { formatDistanceKm } from "@/lib/driver-location";
 import { Button } from "@/components/ui/button";
 import { RideReceipt } from "@/components/ride-receipt";
 import { RideReviewSection } from "@/components/ride-review-section";
@@ -384,7 +385,7 @@ export default function DriverRideDetailsPage() {
                     <div className="mt-7 grid gap-4 border-t border-[var(--rf-border)] pt-6 sm:grid-cols-3">
                         <Info label="Ride type" value={ride.rideType} />
                         <Info label="Estimated fare" value={`₹${ride.estimatedFare}`} />
-                        <Info label="Distance" value={`${ride.estimatedDistanceKm} km`} />
+                        <Info label="Distance" value={`${formatDistanceKm(ride.estimatedDistanceKm)} km`} />
                     </div>
                 </section>
 

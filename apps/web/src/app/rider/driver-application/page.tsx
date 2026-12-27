@@ -353,12 +353,12 @@ export default function DriverApplicationPage() {
                     {isPending && (
                         <div className="mt-6">
                             <h2 className="text-lg font-bold text-[var(--rf-midnight)]">
-                                We're reviewing your application
+                                We&apos;re reviewing your application
                             </h2>
 
                             <p className="mt-2 text-sm leading-6 text-[var(--rf-muted)]">
                                 Your application has been submitted
-                                successfully. We'll review your details
+                                successfully. We&apos;ll review your details
                                 before activating your driver account.
                             </p>
 
@@ -380,7 +380,7 @@ export default function DriverApplicationPage() {
                     {isApproved && (
                         <div className="mt-6">
                             <h2 className="text-lg font-bold text-[var(--rf-midnight)]">
-                                You're approved
+                                You&apos;re approved
                             </h2>
 
                             <p className="mt-2 text-sm leading-6 text-[var(--rf-muted)]">
@@ -425,7 +425,7 @@ export default function DriverApplicationPage() {
                                     </h2>
 
                                     <p className="mt-2 text-sm leading-6 text-[var(--rf-muted)]">
-                                        Your application wasn't approved
+                                        Your application wasn&apos;t approved
                                         this time. Review the feedback
                                         below and submit your application
                                         again.

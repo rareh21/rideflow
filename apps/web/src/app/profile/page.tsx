@@ -150,7 +150,10 @@ export default function ProfilePage() {
     );
 
     useEffect(() => {
-        void loadProfile();
+        const timer = window.setTimeout(() => {
+            void loadProfile();
+        }, 0);
+        return () => window.clearTimeout(timer);
     }, [loadProfile]);
 
     async function handleLogout() {

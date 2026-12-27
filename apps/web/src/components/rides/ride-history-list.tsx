@@ -30,6 +30,7 @@ import {
     type RideHistoryPaginationMeta,
 } from "@/lib/ride-history";
 import type { RideStatus } from "@/lib/rides";
+import { formatDistanceKm } from "@/lib/driver-location";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -144,7 +145,10 @@ export function RideHistoryList({ audience }: RideHistoryListProps) {
             search: appliedSearch ? appliedSearch : undefined,
         };
 
-        void fetchHistory(queryParams);
+        const timer = window.setTimeout(() => {
+            void fetchHistory(queryParams);
+        }, 0);
+        return () => window.clearTimeout(timer);
     }, [fetchHistory, currentPage, statusFilter, startDate, endDate, appliedSearch]);
 
     const handleSearchSubmit = (e: React.FormEvent) => {
@@ -525,7 +529,7 @@ function RideHistoryCard({
                 <div>
                     <span className="text-[var(--rf-muted)] block font-medium">Distance</span>
                     <strong className="text-sm font-bold text-[var(--rf-midnight)]">
-                        {ride.estimatedDistanceKm} km
+                        {formatDistanceKm(ride.estimatedDistanceKm)} km
                     </strong>
                 </div>
 

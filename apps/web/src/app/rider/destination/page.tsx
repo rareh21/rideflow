@@ -12,7 +12,14 @@ export default function DestinationPage() {
     const router = useRouter();
     const { pickup, setPickup, setDestination } = useBooking();
 
-    const [localPickup, setLocalPickup] = useState<{ id: string; label: string } | null>(null);
+    const [localPickup, setLocalPickup] = useState<{ id: string; label: string } | null>(() =>
+        pickup?.locationId &&
+        pickup.locationId !== "596d2a57-754a-49d9-a174-15d553610510" &&
+        pickup.label &&
+        pickup.label !== "Current location · Hyderabad"
+            ? { id: pickup.locationId, label: pickup.label }
+            : null,
+    );
     const [localDestination, setLocalDestination] = useState<{ id: string; label: string } | null>(null);
     const hasAttemptedDetect = useRef(false);
 
@@ -25,7 +32,6 @@ export default function DestinationPage() {
             pickup.label &&
             pickup.label !== "Current location · Hyderabad"
         ) {
-            setLocalPickup({ id: pickup.locationId, label: pickup.label });
             return;
         }
 

@@ -54,7 +54,10 @@ export default function AdminDriverApplicationsPage() {
     }
 
     useEffect(() => {
-        void loadApplications();
+        const timer = window.setTimeout(() => {
+            void loadApplications();
+        }, 0);
+        return () => window.clearTimeout(timer);
     }, []);
 
     // Filter counts

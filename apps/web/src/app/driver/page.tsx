@@ -99,7 +99,10 @@ export default function DriverDashboardPage() {
     }, []);
 
     useEffect(() => {
-        void loadDriver();
+        const timer = window.setTimeout(() => {
+            void loadDriver();
+        }, 0);
+        return () => window.clearTimeout(timer);
     }, [loadDriver]);
 
     async function handleStatusChange(status: DriverStatus) {

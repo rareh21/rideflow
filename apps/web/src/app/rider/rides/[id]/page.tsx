@@ -25,6 +25,7 @@ import {
     type RideReceiptData,
 } from "@/lib/rides";
 import { subscribeToRideUpdates, subscribeToRefundUpdates, subscribeToRideCancelled } from "@/lib/ride-realtime";
+import { formatDistanceKm } from "@/lib/driver-location";
 
 import { Button } from "@/components/ui/button";
 import { RouteMap, DriverLiveMap } from "@/components/maps-dynamic";
@@ -608,7 +609,7 @@ export default function RideDetailsPage() {
 
                         <Info
                             label="Distance"
-                            value={`${ride.estimatedDistanceKm} km`}
+                            value={`${formatDistanceKm(ride.estimatedDistanceKm)} km`}
                         />
                     </div>
                 </section>

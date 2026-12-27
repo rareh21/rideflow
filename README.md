@@ -2,6 +2,10 @@
 
 > Full-stack, role-based ride-hailing platform built with **Next.js 16**, **NestJS 11**, **Prisma**, **PostgreSQL 18**, and **Socket.IO**.
 
+> **Live Demo:** **[https://www.rideflow.in](https://www.rideflow.in)** (also `https://rideflow.in` → redirects to `www`) · **API Health:** [https://api.rideflow.in/health](https://api.rideflow.in/health)
+>
+> Hosted on a zero-cost stack: **Vercel** (Next.js web) · **Render** (NestJS API + Socket.IO) · **Neon** (PostgreSQL). *(Free-tier Render instances may take ~50s to wake after inactivity.)*
+
 > **Portfolio Demo Notice:** Payments and payouts operate in simulated/mock mode unless Stripe test/live keys are explicitly configured. Do not use real passwords, personal details, or payment data on a public demo instance.
 
 ---
@@ -120,7 +124,7 @@ pnpm generate:postman   # Regenerate Postman collection
 ---
 
 ## Known Demo Limitations
-- Payments run in mock mode by default; Stripe `rawBody`, lifecycle capture/cancel wiring, and Stripe Elements checkout UI are pending follow-ups.
+- Payments run in mock mode by default; Stripe Elements checkout UI and lifecycle capture/cancel/refund webhooks are implemented in code and activate automatically once `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` are configured.
 - Driver earnings are simulated totals from completed trips (no live bank payouts / Stripe Connect).
 - Proximity-based dispatch, vehicle class matching, in-ride chat/SOS, push/SMS/email delivery, and Redis/H3 scaling are post-demo items.
 - Fallback map tiles/routing rely on public OpenStreetMap & OSRM servers (suitable for low-volume demos only).

@@ -115,7 +115,10 @@ export default function RiderRidesPage() {
     }
 
     useEffect(() => {
-        void loadRides();
+        const timer = window.setTimeout(() => {
+            void loadRides();
+        }, 0);
+        return () => window.clearTimeout(timer);
     }, []);
 
     return (

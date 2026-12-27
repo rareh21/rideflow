@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { PaymentMethod, RideLocation, RideType } from "@/lib/rides";
 import type { Payment } from "@/lib/payments";
+import { formatDistanceKm } from "@/lib/driver-location";
 
 export type RideReceiptProps = {
     rideId: string;
@@ -57,8 +58,7 @@ export function RideReceipt({
 
     const baseFareNumber = typeof fare === "number" ? fare : Number(fare) || 0;
     const formattedFare = baseFareNumber.toFixed(0);
-    const formattedDistance =
-        typeof distanceKm === "number" ? distanceKm.toFixed(1) : distanceKm;
+    const formattedDistance = formatDistanceKm(distanceKm);
 
     const currentStatus = payment?.status ?? "PENDING";
     const currentMethod = payment?.method ?? paymentMethod ?? "UPI";

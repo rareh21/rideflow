@@ -21,6 +21,7 @@ import { useDriverLocation } from "@/hooks/use-driver-location";
 
 import { cancelRide, getUserRatingSummary, updateRideStatus, type CancellationReason, type Ride, type RideReceiptData, type RideStatus, type UserRatingSummary } from "@/lib/rides";
 import { determineVehicleType } from "@/lib/vehicles";
+import { formatDistanceKm } from "@/lib/driver-location";
 import { RouteMap } from "@/components/maps-dynamic";
 import { RideReceipt } from "@/components/ride-receipt";
 import { RideReviewSection } from "@/components/ride-review-section";
@@ -363,7 +364,7 @@ export function DriverCurrentRideCard({
                 <div className="rounded-2xl bg-[var(--rf-surface-muted)] p-3">
                     <p className="text-xs text-[var(--rf-muted)]">Distance</p>
                     <p className="mt-1 text-sm font-bold text-[var(--rf-midnight)]">
-                        {ride.estimatedDistanceKm} km
+                        {formatDistanceKm(ride.estimatedDistanceKm)} km
                     </p>
                 </div>
 

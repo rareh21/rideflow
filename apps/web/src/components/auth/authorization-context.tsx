@@ -94,7 +94,7 @@ export function AuthorizationProvider({
             user?.role
                 ? ROLE_PERMISSIONS[user.role] ?? []
                 : [],
-        [user?.role],
+        [user],
     );
 
     const value = useMemo(() => {

@@ -38,18 +38,17 @@ export function LocationAutocomplete({
 
     const searchAbortRef = useRef<AbortController | null>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const [prevInitialValue, setPrevInitialValue] = useState(initialValue);
 
-    useEffect(() => {
+    if (initialValue !== prevInitialValue) {
+        setPrevInitialValue(initialValue);
         setQuery(initialValue);
-    }, [initialValue]);
+    }
 
     useEffect(() => {
         const trimmed = query.trim();
 
         if (trimmed.length < 2) {
-            setSuggestions([]);
-            setSearchError(null);
-            setOpen(false);
             return;
         }
 
@@ -220,7 +219,15 @@ export function LocationAutocomplete({
                     value={query}
                     autoComplete="off"
                     autoFocus={autoFocus}
-                    onChange={(e) => setQuery(e.target.value)}
+                    onChange={(e) => {
+                        const next = e.target.value;
+                        setQuery(next);
+                        if (next.trim().length < 2) {
+                            setSuggestions([]);
+                            setSearchError(null);
+                            setOpen(false);
+                        }
+                    }}
                     onFocus={() => {
                         if (suggestions.length > 0) setOpen(true);
                     }}

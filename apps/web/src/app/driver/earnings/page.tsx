@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import { getDriverEarnings, type DriverEarningsSummary } from "@/lib/drivers";
+import { formatDistanceKm } from "@/lib/driver-location";
 import { Button } from "@/components/ui/button";
 
 export default function DriverEarningsPage() {
@@ -254,7 +255,7 @@ export default function DriverEarningsPage() {
                                                     </p>
                                                 </div>
                                                 <p className="text-xs text-[var(--rf-muted)]">
-                                                    {trip.distanceKm} km · {trip.durationMinutes} min · Fare {formatCurrency(trip.fare)}
+                                                    {formatDistanceKm(trip.distanceKm)} km · {trip.durationMinutes} min · Fare {formatCurrency(trip.fare)}
                                                     {trip.tipAmount > 0 ? ` + Tip ${formatCurrency(trip.tipAmount)}` : ""}
                                                 </p>
                                             </div>

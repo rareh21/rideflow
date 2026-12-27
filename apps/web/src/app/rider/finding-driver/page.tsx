@@ -42,9 +42,11 @@ export default function FindingDriverPage() {
 
     useEffect(() => {
         if (!rideId) {
-            setError("Ride ID is missing.");
-            setLoading(false);
-            return;
+            const timer = window.setTimeout(() => {
+                setError("Ride ID is missing.");
+                setLoading(false);
+            }, 0);
+            return () => window.clearTimeout(timer);
         }
 
         let active = true;

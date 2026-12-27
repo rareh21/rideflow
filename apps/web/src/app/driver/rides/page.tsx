@@ -31,6 +31,7 @@ import {
     type RideStatus,
 } from "@/lib/rides";
 import { determineVehicleType } from "@/lib/vehicles";
+import { formatDistanceKm } from "@/lib/driver-location";
 import { useRideRealtime } from "@/hooks/use-ride-realtime";
 import { useAuthorization } from "@/components/auth/authorization-context";
 import { DriverCurrentRideCard } from "@/components/driver-current-ride-card";
@@ -172,17 +173,23 @@ function DriverRidesContent() {
     }, []);
 
     useEffect(() => {
-        void loadDriver();
-        void loadCurrentRide();
-        void loadAssignedRides();
+        const timer = window.setTimeout(() => {
+            void loadDriver();
+            void loadCurrentRide();
+            void loadAssignedRides();
+        }, 0);
+        return () => window.clearTimeout(timer);
     }, [loadDriver, loadCurrentRide, loadAssignedRides]);
 
     useEffect(() => {
-        if (driver?.status === "AVAILABLE" && driver?.vehicle) {
-            void loadRequests();
-        } else {
-            setRequests([]);
-        }
+        const timer = window.setTimeout(() => {
+            if (driver?.status === "AVAILABLE" && driver?.vehicle) {
+                void loadRequests();
+            } else {
+                setRequests([]);
+            }
+        }, 0);
+        return () => window.clearTimeout(timer);
     }, [driver?.status, driver?.vehicle, loadRequests]);
 
     // Realtime subscriptions & Reconnect reconciliation
@@ -591,7 +598,7 @@ function DriverRideRequestCard({
                 <div className="rounded-2xl bg-[var(--rf-surface-muted)] p-3">
                     <p className="text-xs text-[var(--rf-muted)]">Distance</p>
                     <p className="mt-1 text-sm font-bold text-[var(--rf-midnight)]">
-                        {ride.estimatedDistanceKm} km
+                        {formatDistanceKm(ride.estimatedDistanceKm)} km
                     </p>
                 </div>
 

@@ -10,6 +10,7 @@ import { NAVIGATION_BY_ROLE } from "@/config/navigation";
 import { AppHeader } from "./AppHeader";
 import { AppSidebar } from "./AppSidebar";
 import { MobileBottomNav } from "./MobileBottomNav";
+import { AppFooter } from "../AppFooter";
 
 const PUBLIC_ROUTES = ["/login", "/register", "/forgot-password", "/reset-password"];
 
@@ -41,7 +42,12 @@ export function AppShell({
 
     // Public pages do not use the application shell.
     if (isPublicRoute) {
-        return <>{children}</>;
+        return (
+            <div className="flex min-h-screen flex-col">
+                <div className="flex-1">{children}</div>
+                <AppFooter />
+            </div>
+        );
     }
 
     // Wait for authentication to resolve.
@@ -78,14 +84,17 @@ export function AppShell({
 
                 <main
                     className="
+                        flex
                         min-w-0
                         flex-1
+                        flex-col
                         overflow-x-hidden
                         pb-24
                         lg:pb-0
                     "
                 >
-                    {children}
+                    <div className="flex-1">{children}</div>
+                    <AppFooter />
                 </main>
             </div>
 

@@ -79,7 +79,10 @@ export default function SavedPlacesPage() {
     }
 
     useEffect(() => {
-        loadPlaces();
+        const timer = window.setTimeout(() => {
+            void loadPlaces();
+        }, 0);
+        return () => window.clearTimeout(timer);
     }, []);
 
     function openCreate() {

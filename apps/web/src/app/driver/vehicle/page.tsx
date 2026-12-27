@@ -100,7 +100,10 @@ export default function DriverVehiclePage() {
     }
 
     useEffect(() => {
-        void loadVehicle();
+        const timer = window.setTimeout(() => {
+            void loadVehicle();
+        }, 0);
+        return () => window.clearTimeout(timer);
     }, []);
 
     function updateField(

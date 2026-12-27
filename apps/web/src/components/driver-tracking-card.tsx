@@ -62,10 +62,12 @@ export function DriverTrackingCard({
     const locLat = location ? Number(location.latitude) : NaN;
     const locLng = location ? Number(location.longitude) : NaN;
 
+    const hasDriverArrived = rideStatus === "DRIVER_ARRIVED";
+
     const isDriverArriving =
         rideStatus === "DRIVER_ASSIGNED" ||
         rideStatus === "DRIVER_ARRIVING" ||
-        rideStatus === "DRIVER_ARRIVED";
+        hasDriverArrived;
 
     const isInProgress = rideStatus === "IN_PROGRESS";
 
@@ -79,18 +81,28 @@ export function DriverTrackingCard({
                     : null
             : null;
 
+    const isEffectivelyArrived =
+        hasDriverArrived || (distanceToTargetKm !== null && distanceToTargetKm < 0.1);
+
+    const hasGpsMismatch =
+        hasDriverArrived && distanceToTargetKm !== null && distanceToTargetKm >= 0.2;
+
     const distanceAwayFormatted = distanceToTargetKm !== null ? formatDistance(distanceToTargetKm) : null;
 
     // Subtitle text under driver name
-    const subTitle = isDriverArriving
-        ? distanceAwayFormatted
-            ? `${driverName} is ${distanceAwayFormatted} from pickup`
-            : `${driverName} is heading to pickup`
-        : isInProgress
+    const subTitle = hasDriverArrived
+        ? hasGpsMismatch && distanceToTargetKm !== null
+            ? `${driverName} marked arrived · GPS shows ${distanceToTargetKm.toFixed(1)} km from pickup`
+            : `${driverName} has arrived at pickup`
+        : isDriverArriving
             ? distanceAwayFormatted
-                ? `${driverName} is ${distanceAwayFormatted} from destination`
-                : "Trip in progress"
-            : `${driverName} on the way`;
+                ? `${driverName} is ${distanceAwayFormatted} from pickup`
+                : `${driverName} is heading to pickup`
+            : isInProgress
+                ? distanceAwayFormatted
+                    ? `${driverName} is ${distanceAwayFormatted} from destination`
+                    : "Trip in progress"
+                : `${driverName} on the way`;
 
     return (
         <section className="rounded-3xl border border-[var(--rf-border)] bg-[var(--rf-surface)] p-5 shadow-sm sm:p-6">
@@ -113,13 +125,13 @@ export function DriverTrackingCard({
             </div>
 
             {/* Proximity / Arriving Highlight Banner */}
-            {isDriverArriving && distanceToTargetKm !== null && (
+            {isDriverArriving && (hasDriverArrived || distanceToTargetKm !== null) && (
                 <div
                     role="status"
                     className={`mt-4 flex items-center justify-between rounded-2xl p-4 border transition-all ${
-                        distanceToTargetKm < 0.1
+                        isEffectivelyArrived
                             ? "bg-emerald-50 border-emerald-300 text-emerald-900"
-                            : distanceToTargetKm <= 2
+                            : distanceToTargetKm !== null && distanceToTargetKm <= 2
                                 ? "bg-blue-50 border-blue-300 text-blue-900 shadow-sm"
                                 : "bg-sky-50/70 border-sky-200 text-sky-900"
                     }`}
@@ -127,19 +139,19 @@ export function DriverTrackingCard({
                     <div className="flex items-center gap-3">
                         <div
                             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                                distanceToTargetKm < 0.1
+                                isEffectivelyArrived
                                     ? "bg-emerald-200/60 text-emerald-800"
                                     : "bg-blue-200/60 text-blue-800"
                             }`}
                         >
-                            <Car size={20} className={distanceToTargetKm < 0.1 ? "" : "animate-pulse"} />
+                            <Car size={20} className={isEffectivelyArrived ? "" : "animate-pulse"} />
                         </div>
                         <div>
                             <p className="text-xs font-semibold uppercase tracking-wider opacity-75">
-                                {distanceToTargetKm < 0.1 ? "Driver Arrived" : "Approaching Pickup"}
+                                {isEffectivelyArrived ? "Driver Arrived" : "Approaching Pickup"}
                             </p>
                             <p className="text-sm font-bold">
-                                {distanceToTargetKm < 0.1 ? (
+                                {isEffectivelyArrived ? (
                                     <span>{driverName} has reached your pickup spot</span>
                                 ) : (
                                     <span>
@@ -147,16 +159,31 @@ export function DriverTrackingCard({
                                     </span>
                                 )}
                             </p>
+                            {hasGpsMismatch && distanceToTargetKm !== null && (
+                                <p className="mt-0.5 text-[11px] font-medium opacity-75">
+                                    Live GPS reads {distanceToTargetKm.toFixed(1)} km from pickup (may differ during remote testing).
+                                </p>
+                            )}
                         </div>
                     </div>
 
                     <div className="text-right">
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs font-black shadow-xs">
                             <span className="relative flex h-2 w-2">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                                <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+                                <span
+                                    className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                                        isEffectivelyArrived ? "bg-emerald-400" : "bg-blue-400"
+                                    }`}
+                                ></span>
+                                <span
+                                    className={`relative inline-flex rounded-full h-2 w-2 ${
+                                        isEffectivelyArrived ? "bg-emerald-500" : "bg-blue-500"
+                                    }`}
+                                ></span>
                             </span>
-                            {distanceToTargetKm < 0.1 ? "Here" : `${distanceToTargetKm.toFixed(1)} km`}
+                            {isEffectivelyArrived
+                                ? "Here"
+                                : `${distanceToTargetKm!.toFixed(1)} km`}
                         </span>
                     </div>
                 </div>

@@ -43,7 +43,10 @@ export default function EditProfilePage() {
     }
 
     useEffect(() => {
-        loadProfile();
+        const timer = window.setTimeout(() => {
+            void loadProfile();
+        }, 0);
+        return () => window.clearTimeout(timer);
     }, []);
 
     async function handleSubmit(

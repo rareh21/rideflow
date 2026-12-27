@@ -32,6 +32,7 @@ import {
     type RideStatus,
 } from "@/lib/rides";
 import { Button } from "@/components/ui/button";
+import { formatDistanceKm } from "@/lib/driver-location";
 
 const STATUS_FILTERS: Array<"ALL" | RideStatus> = [
     "ALL",
@@ -751,7 +752,7 @@ export default function AdminRidesPage() {
                             />
                             <DetailRow label="Pickup" value={selectedRide.pickupLocation.label} />
                             <DetailRow label="Destination" value={selectedRide.destinationLocation.label} />
-                            <DetailRow label="Distance" value={`${selectedRide.estimatedDistanceKm} km`} />
+                            <DetailRow label="Distance" value={`${formatDistanceKm(selectedRide.estimatedDistanceKm)} km`} />
                             <DetailRow label="Duration" value={`${selectedRide.estimatedDurationMinutes} min`} />
                             <DetailRow label="Estimated Fare" value={`₹${selectedRide.estimatedFare}`} />
                             <DetailRow label="Payment Method" value={selectedRide.paymentMethod ?? "—"} />
