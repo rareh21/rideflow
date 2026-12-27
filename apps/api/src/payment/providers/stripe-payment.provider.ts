@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { PaymentStatus, RefundStatus } from "@prisma/client";
 import Stripe from "stripe";
 import type {
@@ -15,7 +15,7 @@ export class StripePaymentProvider implements PaymentProvider {
     private readonly stripe: Stripe | null = null;
     private readonly logger = new Logger(StripePaymentProvider.name);
 
-    constructor(apiKey?: string) {
+    constructor(@Optional() @Inject("STRIPE_SECRET_KEY") apiKey?: string) {
         const key = apiKey ?? process.env.STRIPE_SECRET_KEY;
         if (key) {
             this.stripe = new Stripe(key, {
