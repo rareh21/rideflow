@@ -11,6 +11,15 @@ export class AppController {
   constructor(private readonly prisma: PrismaService) { }
 
   @SkipThrottle()
+  @Get("ping")
+  ping() {
+    return {
+      status: "ok",
+      service: "rideflow-api",
+    };
+  }
+
+  @SkipThrottle()
   @Get("health")
   async health() {
     await this.prisma.$queryRaw`SELECT 1`;

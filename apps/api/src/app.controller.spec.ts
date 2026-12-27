@@ -25,6 +25,14 @@ describe("AppController", () => {
         appController = app.get<AppController>(AppController);
     });
 
+    it("returns ok from ping without querying the database", () => {
+        expect(appController.ping()).toEqual({
+            status: "ok",
+            service: "rideflow-api",
+        });
+        expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+
     it("returns healthy status when database responds", async () => {
         await expect(appController.health()).resolves.toEqual({
             status: "ok",
