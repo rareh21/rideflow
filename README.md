@@ -20,6 +20,18 @@
 
 ---
 
+## Screenshots
+
+| Sign In | Rider Route & Fare Quotes |
+| --- | --- |
+| ![RideFlow Sign In](docs/screenshots/login.png) | ![Rider Route and Fare Quotes](docs/screenshots/rider-route.png) |
+| **Live Tracking & Pickup PIN** | **Driver Active Ride Console** |
+| ![Live Driver Tracking and PIN](docs/screenshots/rider-tracking.png) | ![Driver Active Ride Console](docs/screenshots/driver-console.png) |
+| **Driver Earnings Summary** | **Admin Operations Dashboard** |
+| ![Driver Earnings Summary](docs/screenshots/driver-earning.png) | ![Admin Operations Dashboard](docs/screenshots/admin-console.png) |
+
+---
+
 ## Architecture
 
 ```mermaid
