@@ -103,6 +103,34 @@ describe("StripeWebhookController", () => {
         }
     });
 
+    it("handles payment_intent.amount_capturable_updated, canceled, and charge.refunded", async () => {
+        const previousSecret = process.env.STRIPE_WEBHOOK_SECRET;
+        delete process.env.STRIPE_WEBHOOK_SECRET;
+        try {
+            mockPaymentService.handleWebhookAmountCapturableUpdated = jest.fn().mockResolvedValue(null);
+            mockPaymentService.handleWebhookPaymentCanceled = jest.fn().mockResolvedValue(null);
+            mockPaymentService.handleWebhookChargeRefunded = jest.fn().mockResolvedValue(undefined);
+
+            await controller.handleStripeWebhook(undefined as any, {
+                body: { type: "payment_intent.amount_capturable_updated", data: { object: { id: "pi_auth_1" } } },
+            } as any);
+            await controller.handleStripeWebhook(undefined as any, {
+                body: { type: "payment_intent.canceled", data: { object: { id: "pi_cancel_1" } } },
+            } as any);
+            await controller.handleStripeWebhook(undefined as any, {
+                body: { type: "charge.refunded", data: { object: { payment_intent: "pi_ref_1" } } },
+            } as any);
+
+            expect(mockPaymentService.handleWebhookAmountCapturableUpdated).toHaveBeenCalledWith("pi_auth_1");
+            expect(mockPaymentService.handleWebhookPaymentCanceled).toHaveBeenCalledWith("pi_cancel_1");
+            expect(mockPaymentService.handleWebhookChargeRefunded).toHaveBeenCalledWith("pi_ref_1");
+        } finally {
+            if (previousSecret !== undefined) {
+                process.env.STRIPE_WEBHOOK_SECRET = previousSecret;
+            }
+        }
+    });
+
     it("rejects webhook when signature header is missing but secret is configured", async () => {
         const originalSecret = process.env.STRIPE_WEBHOOK_SECRET;
         process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_123";

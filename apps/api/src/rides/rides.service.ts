@@ -5,6 +5,7 @@ import {
     BadRequestException,
     ConflictException,
     Inject,
+    Optional,
     forwardRef,
 } from "@nestjs/common";
 
@@ -30,6 +31,7 @@ import { RoutingService } from "./routing/routing.service";
 import { calculateFare } from "./utils/fare-calculator";
 import { determineVehicleType } from "./utils/vehicle-type";
 import { RefundService } from "../payment/refund.service";
+import { PaymentService } from "../payment/payment.service";
 
 @Injectable()
 export class RidesService {
@@ -40,6 +42,9 @@ export class RidesService {
         private readonly routingService: RoutingService,
         @Inject(forwardRef(() => RefundService))
         private readonly refundService: RefundService,
+        @Optional()
+        @Inject(forwardRef(() => PaymentService))
+        private readonly paymentService?: PaymentService,
     ) { }
 
     private generatePickupOtp(): string {
@@ -1059,6 +1064,8 @@ export class RidesService {
             },
         );
 
+        void this.paymentService?.cancelPreauthForRide(rideId, reason);
+
         if (createdRefundJobId) {
             void this.refundService.processRefundJob(createdRefundJobId);
         }
@@ -1212,6 +1219,8 @@ export class RidesService {
                 refund: result.refund,
             },
         );
+
+        void this.paymentService?.cancelPreauthForRide(rideId, reason);
 
         if (createdRefundJobId) {
             void this.refundService.processRefundJob(createdRefundJobId);
@@ -1370,6 +1379,8 @@ export class RidesService {
                 refund: result.refund,
             },
         );
+
+        void this.paymentService?.cancelPreauthForRide(rideId, reason);
 
         if (createdRefundJobId) {
             void this.refundService.processRefundJob(createdRefundJobId);
@@ -1560,25 +1571,32 @@ export class RidesService {
 
                     if (nextStatus === RideStatus.COMPLETED) {
                         const method = ride.paymentMethod ?? "UPI";
-                        const providerPaymentId = method === "CASH" ? null : `mock_pay_${ride.id.replace(/-/g, "").slice(0, 12)}`;
-                        await tx.payment.upsert({
-                            where: { rideId: ride.id },
-                            create: {
-                                rideId: ride.id,
-                                userId: ride.riderId,
-                                amount: ride.estimatedFare,
-                                currency: "INR",
-                                method,
-                                status: "SUCCEEDED",
-                                provider: method === "CASH" ? null : "mock",
-                                providerPaymentId,
-                            },
-                            update: {
-                                status: "SUCCEEDED",
-                                provider: method === "CASH" ? null : "mock",
-                                providerPaymentId,
-                            },
-                        });
+                        const existingPayment = (updatedRide as { payment?: { provider?: string | null; status?: string } | null }).payment;
+                        const isStripePreauth =
+                            existingPayment?.provider === "stripe" &&
+                            existingPayment?.status === "PROCESSING";
+
+                        if (!isStripePreauth) {
+                            const providerPaymentId = method === "CASH" ? null : `mock_pay_${ride.id.replace(/-/g, "").slice(0, 12)}`;
+                            await tx.payment.upsert({
+                                where: { rideId: ride.id },
+                                create: {
+                                    rideId: ride.id,
+                                    userId: ride.riderId,
+                                    amount: ride.estimatedFare,
+                                    currency: "INR",
+                                    method,
+                                    status: "SUCCEEDED",
+                                    provider: method === "CASH" ? null : "mock",
+                                    providerPaymentId,
+                                },
+                                update: {
+                                    status: "SUCCEEDED",
+                                    provider: method === "CASH" ? null : "mock",
+                                    providerPaymentId,
+                                },
+                            });
+                        }
                     }
 
                     if (nextStatus === RideStatus.CANCELLED) {
@@ -1598,6 +1616,10 @@ export class RidesService {
             );
 
             this.emitRideUpdated(updatedRide);
+
+            if (nextStatus === RideStatus.COMPLETED) {
+                void this.paymentService?.capturePaymentForRide(rideId);
+            }
 
             if (nextStatus === RideStatus.CANCELLED) {
                 this.ridesGateway.emitRideCancelled(

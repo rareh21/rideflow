@@ -366,4 +366,96 @@ describe("PaymentService", () => {
             });
         });
     });
+
+    describe("Two-phase capture & pre-auth cancel", () => {
+        it("captures a PROCESSING pre-authorized payment when ride completes", async () => {
+            const now = new Date();
+            prisma.payment.findUnique.mockResolvedValueOnce({
+                id: "pay-preauth-1",
+                rideId: RIDE_ID,
+                userId: RIDER_ID,
+                amount: "320.00",
+                tipAmount: "0.00",
+                currency: "INR",
+                method: PaymentMethod.CARD,
+                status: PaymentStatus.PROCESSING,
+                provider: "stripe",
+                providerPaymentId: "pi_preauth_1",
+                createdAt: now,
+                updatedAt: now,
+            });
+            const capturableProvider = mockProvider as unknown as {
+                capturePayment?: jest.Mock;
+            };
+            capturableProvider.capturePayment = jest.fn().mockResolvedValue({
+                provider: "stripe",
+                providerPaymentId: "pi_preauth_1",
+                status: PaymentStatus.SUCCEEDED,
+            });
+            prisma.payment.update.mockResolvedValueOnce({
+                id: "pay-preauth-1",
+                rideId: RIDE_ID,
+                userId: RIDER_ID,
+                amount: "320.00",
+                tipAmount: "0.00",
+                currency: "INR",
+                method: PaymentMethod.CARD,
+                status: PaymentStatus.SUCCEEDED,
+                provider: "stripe",
+                providerPaymentId: "pi_preauth_1",
+                createdAt: now,
+                updatedAt: now,
+            });
+
+            const result = await service.capturePaymentForRide(RIDE_ID);
+
+            expect(capturableProvider.capturePayment).toHaveBeenCalledWith("pi_preauth_1", 320);
+            expect(result?.status).toBe(PaymentStatus.SUCCEEDED);
+        });
+
+        it("cancels an uncaptured pre-authorized payment on ride cancellation", async () => {
+            const now = new Date();
+            prisma.payment.findUnique.mockResolvedValueOnce({
+                id: "pay-preauth-2",
+                rideId: RIDE_ID,
+                userId: RIDER_ID,
+                amount: "280.00",
+                tipAmount: "0.00",
+                currency: "INR",
+                method: PaymentMethod.CARD,
+                status: PaymentStatus.PROCESSING,
+                provider: "stripe",
+                providerPaymentId: "pi_preauth_2",
+                createdAt: now,
+                updatedAt: now,
+            });
+            const cancellableProvider = mockProvider as unknown as {
+                cancelPayment?: jest.Mock;
+            };
+            cancellableProvider.cancelPayment = jest.fn().mockResolvedValue({
+                provider: "stripe",
+                providerPaymentId: "pi_preauth_2",
+                status: PaymentStatus.CANCELLED,
+            });
+            prisma.payment.update.mockResolvedValueOnce({
+                id: "pay-preauth-2",
+                rideId: RIDE_ID,
+                userId: RIDER_ID,
+                amount: "280.00",
+                tipAmount: "0.00",
+                currency: "INR",
+                method: PaymentMethod.CARD,
+                status: PaymentStatus.CANCELLED,
+                provider: "stripe",
+                providerPaymentId: "pi_preauth_2",
+                createdAt: now,
+                updatedAt: now,
+            });
+
+            const result = await service.cancelPreauthForRide(RIDE_ID, "CHANGE_OF_PLANS");
+
+            expect(cancellableProvider.cancelPayment).toHaveBeenCalledWith("pi_preauth_2", "CHANGE_OF_PLANS");
+            expect(result?.status).toBe(PaymentStatus.CANCELLED);
+        });
+    });
 });

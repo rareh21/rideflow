@@ -77,6 +77,34 @@ export class StripeWebhookController {
                 break;
             }
 
+            case "payment_intent.amount_capturable_updated": {
+                const paymentIntent = event.data?.object;
+                if (paymentIntent?.id) {
+                    await this.paymentService.handleWebhookAmountCapturableUpdated(paymentIntent.id);
+                }
+                break;
+            }
+
+            case "payment_intent.canceled": {
+                const paymentIntent = event.data?.object;
+                if (paymentIntent?.id) {
+                    await this.paymentService.handleWebhookPaymentCanceled(paymentIntent.id);
+                }
+                break;
+            }
+
+            case "charge.refunded": {
+                const charge = event.data?.object;
+                const paymentIntentId =
+                    typeof charge?.payment_intent === "string"
+                        ? charge.payment_intent
+                        : charge?.payment_intent?.id;
+                if (paymentIntentId) {
+                    await this.paymentService.handleWebhookChargeRefunded(paymentIntentId);
+                }
+                break;
+            }
+
             default:
                 this.logger.log(`Unhandled Stripe event type: ${event.type}`);
         }

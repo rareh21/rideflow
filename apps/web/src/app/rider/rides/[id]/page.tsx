@@ -170,9 +170,56 @@ export default function RideDetailsPage() {
     }
 
     useEffect(() => {
-        if (rideId) {
-            void loadRide();
+        if (!rideId) {
+            return;
         }
+
+        let active = true;
+
+        getRide(rideId)
+            .then(async (data) => {
+                if (!active) return;
+                setRide(data);
+                setError(null);
+                if (data.refund) {
+                    setRefund(data.refund as unknown as Refund);
+                } else if (data.status === "CANCELLED") {
+                    try {
+                        const r = await getRideRefund(rideId);
+                        if (active) setRefund(r);
+                    } catch {
+                        // Refund may not exist
+                    }
+                }
+                if (data.status === "COMPLETED") {
+                    getRidePayment(rideId)
+                        .then((p) => {
+                            if (active) setPayment(p);
+                        })
+                        .catch(() => {});
+                    try {
+                        const receiptData = await getRideReceipt(rideId);
+                        if (active) setReceipt(receiptData);
+                    } catch {
+                        // Fallback to ride object
+                    }
+                }
+            })
+            .catch((err) => {
+                if (!active) return;
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : "Unable to load this ride.",
+                );
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
     }, [rideId]);
 
     useEffect(() => {

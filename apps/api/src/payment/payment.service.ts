@@ -508,6 +508,208 @@ export class PaymentService {
         return sanitized;
     }
 
+    /**
+     * Captures a pre-authorized PaymentIntent (e.g. Stripe manual capture) when a ride completes.
+     * Safe no-op if no pre-authorized payment exists or provider does not implement capturePayment.
+     */
+    async capturePaymentForRide(rideId: string): Promise<SanitizedPayment | null> {
+        const payment = await this.prisma.payment.findUnique({
+            where: { rideId },
+        });
+
+        if (
+            !payment ||
+            payment.status !== PaymentStatus.PROCESSING ||
+            !payment.providerPaymentId ||
+            !this.paymentProvider.capturePayment
+        ) {
+            return null;
+        }
+
+        const result = await this.paymentProvider.capturePayment(
+            payment.providerPaymentId,
+            Number(payment.amount),
+        );
+
+        const updated = await this.prisma.payment.update({
+            where: { id: payment.id },
+            data: {
+                status: result.status,
+                failureReason: result.failureReason ?? null,
+            },
+        });
+
+        const sanitized = this.sanitizePayment(updated);
+
+        if (this.ridesGateway) {
+            this.ridesGateway.emitToUser(payment.userId, "payment:updated", sanitized);
+        }
+
+        return sanitized;
+    }
+
+    /**
+     * Cancels a pre-authorized (uncaptured) PaymentIntent when a ride is cancelled.
+     * Safe no-op if payment is already captured/cancelled/failed or no providerPaymentId exists.
+     */
+    async cancelPreauthForRide(
+        rideId: string,
+        reason?: string,
+    ): Promise<SanitizedPayment | null> {
+        const payment = await this.prisma.payment.findUnique({
+            where: { rideId },
+        });
+
+        if (
+            !payment ||
+            (payment.status !== PaymentStatus.PROCESSING && payment.status !== PaymentStatus.PENDING) ||
+            !payment.providerPaymentId ||
+            !this.paymentProvider.cancelPayment
+        ) {
+            return null;
+        }
+
+        const result = await this.paymentProvider.cancelPayment(
+            payment.providerPaymentId,
+            reason,
+        );
+
+        const updated = await this.prisma.payment.update({
+            where: { id: payment.id },
+            data: {
+                status: result.status,
+                failureReason: result.failureReason ?? null,
+            },
+        });
+
+        const sanitized = this.sanitizePayment(updated);
+
+        if (this.ridesGateway) {
+            this.ridesGateway.emitToUser(payment.userId, "payment:updated", sanitized);
+        }
+
+        return sanitized;
+    }
+
+    /**
+     * Reconciles a pre-authorized Stripe PaymentIntent ready for manual capture.
+     */
+    async handleWebhookAmountCapturableUpdated(
+        providerPaymentId: string,
+    ): Promise<SanitizedPayment | null> {
+        const payment = await this.prisma.payment.findFirst({
+            where: { providerPaymentId },
+        });
+
+        if (!payment) {
+            this.logger.warn(`No payment found for providerPaymentId ${providerPaymentId}`);
+            return null;
+        }
+
+        if (payment.status === PaymentStatus.SUCCEEDED || payment.status === PaymentStatus.PROCESSING) {
+            return this.sanitizePayment(payment);
+        }
+
+        const updated = await this.prisma.payment.update({
+            where: { id: payment.id },
+            data: {
+                status: PaymentStatus.PROCESSING,
+                failureReason: null,
+            },
+        });
+
+        const sanitized = this.sanitizePayment(updated);
+
+        if (this.ridesGateway) {
+            this.ridesGateway.emitToUser(payment.userId, "payment:updated", sanitized);
+        }
+
+        return sanitized;
+    }
+
+    /**
+     * Reconciles a cancelled Stripe PaymentIntent from a webhook event.
+     */
+    async handleWebhookPaymentCanceled(
+        providerPaymentId: string,
+    ): Promise<SanitizedPayment | null> {
+        const payment = await this.prisma.payment.findFirst({
+            where: { providerPaymentId },
+        });
+
+        if (!payment) {
+            this.logger.warn(`No payment found for providerPaymentId ${providerPaymentId}`);
+            return null;
+        }
+
+        if (payment.status === PaymentStatus.CANCELLED) {
+            return this.sanitizePayment(payment);
+        }
+
+        const updated = await this.prisma.payment.update({
+            where: { id: payment.id },
+            data: {
+                status: PaymentStatus.CANCELLED,
+                failureReason: null,
+            },
+        });
+
+        const sanitized = this.sanitizePayment(updated);
+
+        if (this.ridesGateway) {
+            this.ridesGateway.emitToUser(payment.userId, "payment:updated", sanitized);
+        }
+
+        return sanitized;
+    }
+
+    /**
+     * Reconciles a refunded Stripe charge from a webhook event.
+     */
+    async handleWebhookChargeRefunded(
+        providerPaymentId: string,
+    ): Promise<void> {
+        const payment = await this.prisma.payment.findFirst({
+            where: { providerPaymentId },
+            include: { refund: true },
+        });
+
+        if (!payment?.refund) {
+            this.logger.warn(`No refund record found for providerPaymentId ${providerPaymentId}`);
+            return;
+        }
+
+        if (payment.refund.status === "SUCCEEDED") {
+            return;
+        }
+
+        const updatedRefund = await this.prisma.refund.update({
+            where: { id: payment.refund.id },
+            data: {
+                status: "SUCCEEDED",
+                failureReason: null,
+                completedAt: new Date(),
+            },
+        });
+
+        if (this.ridesGateway) {
+            this.ridesGateway.emitToUser(payment.userId, "refund.updated", {
+                id: updatedRefund.id,
+                rideId: updatedRefund.rideId,
+                paymentId: updatedRefund.paymentId,
+                userId: updatedRefund.userId,
+                amount: Number(updatedRefund.amount),
+                currency: updatedRefund.currency,
+                status: updatedRefund.status,
+                reason: updatedRefund.reason ?? null,
+                failureReason: null,
+                createdAt: updatedRefund.createdAt,
+                updatedAt: updatedRefund.updatedAt,
+                completedAt: updatedRefund.completedAt ?? null,
+            });
+        }
+    }
+
     async listPaymentsForAdmin(query: AdminPaymentsQueryDto) {
         const page = query.page ?? 1;
         const limit = query.limit ?? 10;

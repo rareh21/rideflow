@@ -121,11 +121,13 @@ export default function RoutePage() {
     // Load default payment preference from user profile if not set in context
     useEffect(() => {
         if (contextPaymentMethod) {
-            setSelectedPayment(contextPaymentMethod);
             return;
         }
+
+        let active = true;
         getUserPreferences()
             .then((prefs) => {
+                if (!active) return;
                 if (prefs.defaultPaymentMethod) {
                     setSelectedPayment(prefs.defaultPaymentMethod);
                     setContextPaymentMethod(prefs.defaultPaymentMethod);
@@ -134,6 +136,10 @@ export default function RoutePage() {
             .catch(() => {
                 // Preference load failure is non-critical
             });
+
+        return () => {
+            active = false;
+        };
     }, [contextPaymentMethod, setContextPaymentMethod]);
 
     const fetchQuotes = useCallback(async () => {
@@ -201,12 +207,74 @@ export default function RoutePage() {
     }, [pickupId, destinationId]);
 
     useEffect(() => {
-        void fetchQuotes();
+        if (!pickupId || !destinationId) {
+            return;
+        }
+
+        let active = true;
+        abortRef.current?.abort();
+        const controller = new AbortController();
+        abortRef.current = controller;
+
+        Promise.resolve()
+            .then(() => {
+                if (!active || controller.signal.aborted) return;
+                if (pickupId === destinationId) {
+                    setError("Please choose a different destination.");
+                    setQuotes(null);
+                    setLoading(false);
+                    return null;
+                }
+
+                setLoading(true);
+                setError(null);
+
+                return Promise.all([
+                    createRideQuote({
+                        pickupLocationId: pickupId,
+                        destinationLocationId: destinationId,
+                        rideType: "GO",
+                    }),
+                    createRideQuote({
+                        pickupLocationId: pickupId,
+                        destinationLocationId: destinationId,
+                        rideType: "PLUS",
+                    }),
+                    createRideQuote({
+                        pickupLocationId: pickupId,
+                        destinationLocationId: destinationId,
+                        rideType: "XL",
+                    }),
+                ]);
+            })
+            .then((result) => {
+                if (!result || !active || controller.signal.aborted) return;
+                const [goQuote, plusQuote, xlQuote] = result;
+                setQuotes({
+                    GO: goQuote,
+                    PLUS: plusQuote,
+                    XL: xlQuote,
+                });
+            })
+            .catch((err) => {
+                if (!active || controller.signal.aborted) return;
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : "We couldn't calculate a route between these locations.",
+                );
+            })
+            .finally(() => {
+                if (active && !controller.signal.aborted) {
+                    setLoading(false);
+                }
+            });
 
         return () => {
-            abortRef.current?.abort();
+            active = false;
+            controller.abort();
         };
-    }, [fetchQuotes]);
+    }, [pickupId, destinationId]);
 
     if (!destination) {
         return (
