@@ -32,6 +32,7 @@ import { DriverTrackingCard } from "@/components/driver-tracking-card";
 import { useDriverTracking } from "@/hooks/use-driver-tracking";
 import { RideReceipt } from "@/components/ride-receipt";
 import { RideReviewSection } from "@/components/ride-review-section";
+import { StripeCheckoutCard } from "@/components/StripeCheckoutCard";
 import { CancellationDialog } from "@/components/rides/cancellation-dialog";
 import { RefundStatusCard } from "@/components/rides/refund-status-card";
 
@@ -424,6 +425,15 @@ export default function RideDetailsPage() {
                                 </div>
                             }
                         />
+
+                        {payment?.status !== "SUCCEEDED" && ride.paymentMethod !== "CASH" && (
+                            <StripeCheckoutCard
+                                rideId={ride.id}
+                                amount={Number(receipt?.fare ?? ride.estimatedFare)}
+                                currency={payment?.currency ?? "INR"}
+                                onPaymentSuccess={() => void loadPayment(ride.id)}
+                            />
+                        )}
 
                         {payment?.status === "SUCCEEDED" ? (
                             <RideReviewSection
